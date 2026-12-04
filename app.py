@@ -8,10 +8,10 @@ st.set_page_config(page_title="Academy Manager", page_icon="🎓", layout="wide"
 
 # Theme
 st.markdown("""<style>
-.stApp{background:#f7fafc}
+.stApp{background:#f7fafc;color:#0f2a44}
 section[data-testid="stSidebar"]{background:#0f2a44}
 section[data-testid="stSidebar"] *{color:#fff !important}
-h1,h2,h3{color:#0f2a44}
+h1,h2,h3,p,span,label{color:#0f2a44}
 .stButton>button{background:#0e9a8b;color:#fff;border:none;border-radius:8px}
 .metric-card{background:#fff;border-radius:12px;padding:16px;box-shadow:0 2px 8px rgba(0,0,0,.08)}
 </style>""", unsafe_allow_html=True)
