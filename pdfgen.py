@@ -1,4 +1,4 @@
-"""PDF generators for Academy Manager (fee receipts, report cards, class lists).
+"""PDF generators for Campus Manager Pro (fee receipts, report cards, class lists).
 
 Uses reportlab. Text is English-only: reportlab cannot shape Urdu (RTL) text
 without extra libraries, so Urdu labels live in the Streamlit UI instead.
@@ -84,7 +84,7 @@ def _footer(canvas, doc, academy_name):
     canvas.setFont("Helvetica", 7.5)
     canvas.setFillColor(colors.Color(*GREY))
     canvas.drawCentredString(doc.pagesize[0] / 2, 24,
-                             f"{academy_name} • Academy Manager • Generated on {date.today().isoformat()}")
+                             f"{academy_name} • Campus Manager Pro • Generated on {date.today().isoformat()}")
     canvas.restoreState()
 
 # ---------------- Fee receipt ----------------

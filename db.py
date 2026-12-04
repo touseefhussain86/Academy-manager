@@ -731,7 +731,7 @@ def create_backup_zip():
         z.write(tmp_db, arcname="academy.db")
         for table, content in csvs.items():
             z.writestr(f"{table}.csv", content)
-        z.writestr("backup_info.txt", f"Academy Manager backup\nCreated: {datetime.now().isoformat()}\nRestore via Backup page (upload this ZIP).\n")
+        z.writestr("backup_info.txt", f"Campus Manager Pro backup\nCreated: {datetime.now().isoformat()}\nRestore via Backup page (upload this ZIP).\n")
     try:
         os.remove(tmp_db)
     except OSError:
@@ -751,7 +751,7 @@ def restore_from_bytes(data, filename):
                 names = z.namelist()
                 db_name = next((n for n in names if n.endswith("academy.db")), None)
                 if not db_name:
-                    return False, "This ZIP does not contain academy.db. Please upload a backup ZIP created by Academy Manager."
+                    return False, "This ZIP does not contain academy.db. Please upload a backup ZIP created by Campus Manager Pro."
                 with z.open(db_name) as src, open(candidate, "wb") as dst:
                     shutil.copyfileobj(src, dst)
         else:

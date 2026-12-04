@@ -15,7 +15,7 @@ try:
     LOGO = _logo_bytes()
 except Exception:
     LOGO = None
-st.set_page_config(page_title="Academy Manager", page_icon=LOGO if LOGO else "🎓", layout="wide")
+st.set_page_config(page_title="Campus Manager Pro", page_icon=LOGO if LOGO else "🎓", layout="wide")
 
 # ---------- Theme (light theme is forced in .streamlit/config.toml — keep text dark-on-light) ----------
 st.markdown("""<style>
@@ -128,7 +128,7 @@ if not st.session_state.logged_in:
             st.image(LOGO, width=150)
     st.markdown(f"""<div class="login-banner">
         <h1>{academy}</h1>
-        <p>Academy Manager — Attendance, Fees &amp; Results</p>
+        <p>Campus Manager Pro — School &amp; Academy Management System</p>
         <p class="ur">حاضری، فیس اور نتائج کا رجسٹر</p>
     </div>""", unsafe_allow_html=True)
 
@@ -156,7 +156,7 @@ if not st.session_state.logged_in:
                 st.error("Wrong password. Default: admin123 (change in Settings)")
         st.caption("Demo login: admin123 — please change after first login.")
         st.markdown("</div>", unsafe_allow_html=True)
-    st.markdown(f'<div class="app-footer">🎓 {academy} • Academy Manager — Attendance, Fees &amp; Results</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="app-footer">🎓 {academy} • Campus Manager Pro — School &amp; Academy Management System</div>', unsafe_allow_html=True)
     st.stop()
 
 # Sidebar
@@ -164,7 +164,7 @@ with st.sidebar:
     if LOGO:
         st.image(LOGO, width=110)
     st.markdown(f"### {academy}")
-    st.caption("Academy Manager")
+    st.caption("Campus Manager Pro")
     mode = st.radio("Mode / موڈ", MODES, index=MODES.index(st.session_state.mode), key="mode_radio")
     st.session_state.mode = mode
     st.markdown("---")
@@ -216,7 +216,7 @@ def kpi_card(col, css_class, icon, label, value, sub=""):
         </div>""", unsafe_allow_html=True)
 
 def footer():
-    st.markdown(f'<div class="app-footer">🎓 {academy} • Academy Manager — Attendance, Fees &amp; Results • حاضری، فیس اور نتائج</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="app-footer">🎓 {academy} • Campus Manager Pro — School &amp; Academy Management System • حاضری، فیس اور نتائج</div>', unsafe_allow_html=True)
 
 def class_selectbox(label, current="", key=None):
     """Standard class dropdown (Playgroup–Class 12) + any custom classes already in DB + custom text option."""

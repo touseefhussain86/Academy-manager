@@ -1,4 +1,4 @@
-# Academy Manager 🎓
+# Campus Manager Pro 🎓
 Attendance + Fee Register for small academies — replaces paper registers.
 
 ## Default Login
