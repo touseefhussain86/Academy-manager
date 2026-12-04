@@ -4,7 +4,12 @@ from datetime import date, datetime
 import io, os, urllib.parse
 import db
 
-st.set_page_config(page_title="Academy Manager", page_icon="🎓", layout="wide")
+try:
+    from logo_data import logo_bytes as _logo_bytes
+    LOGO = _logo_bytes()
+except Exception:
+    LOGO = None
+st.set_page_config(page_title="Academy Manager", page_icon=LOGO if LOGO else "🎓", layout="wide")
 
 # ---------- Theme (light theme is forced in .streamlit/config.toml — keep text dark-on-light) ----------
 st.markdown("""<style>
@@ -100,8 +105,12 @@ def safe(fn, fallback_msg="Something went wrong. Please try again."):
 
 # Login
 if not st.session_state.logged_in:
+    if LOGO:
+        _c1, _c2, _c3 = st.columns([1, 1, 1])
+        with _c2:
+            st.image(LOGO, width=150)
     st.markdown(f"""<div class="login-banner">
-        <h1>🎓 {academy}</h1>
+        <h1>{academy}</h1>
         <p>Academy Manager — Attendance, Fees &amp; Results</p>
         <p class="ur">حاضری، فیس اور نتائج کا رجسٹر</p>
     </div>""", unsafe_allow_html=True)
@@ -135,7 +144,9 @@ if not st.session_state.logged_in:
 
 # Sidebar
 with st.sidebar:
-    st.markdown(f"### 🎓 {academy}")
+    if LOGO:
+        st.image(LOGO, width=110)
+    st.markdown(f"### {academy}")
     st.caption("Academy Manager")
     mode = st.radio("Mode / موڈ", MODES, index=MODES.index(st.session_state.mode), key="mode_radio")
     st.session_state.mode = mode
