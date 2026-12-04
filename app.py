@@ -1,7 +1,7 @@
 import streamlit as st
 import pandas as pd
-from datetime import date
-import io, urllib.parse
+from datetime import date, datetime
+import io, os, urllib.parse
 import db
 
 st.set_page_config(page_title="Academy Manager", page_icon="🎓", layout="wide")
@@ -20,31 +20,25 @@ h1,h2,h3,p,span,label{color:#0f2a44}
 .stDownloadButton>button:hover{background:#1a456e;transform:translateY(-1px)}
 a[data-testid="stLinkButton"]{border-radius:10px !important;font-weight:600}
 .metric-card{background:#fff;border-radius:12px;padding:16px;box-shadow:0 2px 8px rgba(0,0,0,.08)}
-/* Login banner */
 .login-banner{background:linear-gradient(120deg,#0f2a44 0%,#0e9a8b 100%);border-radius:18px;padding:28px 24px;text-align:center;box-shadow:0 8px 24px rgba(15,42,68,.25);margin-bottom:18px}
 .login-banner h1{color:#fff !important;margin:0;font-size:2rem}
 .login-banner p{color:#d7f3ef !important;margin:6px 0 0 0}
 .login-banner .ur{color:#bfe9e2 !important;font-size:1.05rem}
-/* Feature cards */
 .feature-card{background:#fff;border-radius:14px;padding:16px 12px;text-align:center;box-shadow:0 3px 10px rgba(15,42,68,.08);border-top:4px solid #0e9a8b;height:100%}
 .feature-card .ic{font-size:1.7rem;line-height:1}
 .feature-card .t{font-weight:700;color:#0f2a44;margin-top:6px}
 .feature-card .d{color:#5a6b7d;font-size:.85rem;margin-top:2px}
-/* Login box */
 .login-box{background:#fff;border-radius:16px;padding:20px 18px;box-shadow:0 4px 16px rgba(15,42,68,.10);border:1px solid #e3edf5}
-/* KPI cards */
 .kpi-card{background:#fff;border-radius:14px;padding:16px 16px 12px 16px;box-shadow:0 3px 10px rgba(15,42,68,.08);border-left:6px solid #0e9a8b;height:100%}
 .kpi-card .ic{font-size:1.4rem}
 .kpi-card .lbl{color:#5a6b7d;font-size:.82rem;font-weight:600;text-transform:uppercase;letter-spacing:.03em}
 .kpi-card .val{color:#0f2a44;font-size:1.55rem;font-weight:800;line-height:1.15;margin-top:2px}
 .kpi-card .sub{color:#5a6b7d;font-size:.85rem;margin-top:2px}
 .kpi-teal{border-left-color:#0e9a8b}.kpi-navy{border-left-color:#0f2a44}.kpi-green{border-left-color:#22a06b}.kpi-amber{border-left-color:#e8a13a}
-/* Chips */
 .chip{display:inline-block;padding:6px 14px;border-radius:999px;font-weight:700;font-size:.9rem;margin-right:6px;margin-bottom:6px}
 .chip-p{background:#e3f6ef;color:#0b7d4f !important;border:1px solid #a9e3c8}
 .chip-a{background:#fdecec;color:#b42318 !important;border:1px solid #f5b5b0}
 .chip-l{background:#fff4e0;color:#9a6200 !important;border:1px solid #f2d492}
-/* Cards */
 .soft-card{background:#fff;border-radius:14px;padding:16px;box-shadow:0 3px 10px rgba(15,42,68,.07);border:1px solid #e8f0f6;margin-bottom:12px}
 .def-card{background:#fff;border-radius:14px;padding:14px 16px;box-shadow:0 3px 10px rgba(15,42,68,.07);border-left:6px solid #e8a13a;margin-bottom:10px}
 .def-card .nm{font-weight:800;color:#0f2a44;font-size:1.02rem}
@@ -53,45 +47,74 @@ a[data-testid="stLinkButton"]{border-radius:10px !important;font-weight:600}
 .badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.78rem;font-weight:700}
 .badge-active{background:#e3f6ef;color:#0b7d4f !important}
 .badge-left{background:#eef2f6;color:#5a6b7d !important}
-/* Footer */
 .app-footer{text-align:center;color:#8aa0b5;font-size:.82rem;padding:18px 8px 6px 8px;border-top:1px solid #e3edf5;margin-top:22px}
 .app-footer *{color:#8aa0b5 !important}
-/* Tabs / inputs polish */
 .stTabs [data-baseweb="tab"]{font-weight:600}
 div[data-testid="stExpander"]{border-radius:12px;border:1px solid #e3edf5;background:#fff}
 div[data-testid="stDataFrame"]{border-radius:12px;overflow:hidden}
+/* Result sheet (printable, green-header style) */
+.result-sheet{width:100%;border-collapse:collapse;background:#fff;font-size:.95rem}
+.result-sheet th{background:#14532d;color:#fff !important;padding:8px 10px;text-align:left;border:1px solid #14532d}
+.result-sheet td{padding:7px 10px;border:1px solid #cfe3d4;color:#0f2a44 !important}
+.result-sheet tr:nth-child(even) td{background:#eaf5ec}
+.result-sheet tr.top3 td{background:#fff7d6 !important;font-weight:700}
+.result-title{background:#14532d;color:#fff !important;text-align:center;padding:10px;font-weight:800;font-size:1.05rem;border-radius:10px 10px 0 0}
+@media print{section[data-testid="stSidebar"],header,.stButton,.stDownloadButton{display:none !important}}
 @media (max-width:640px){.login-banner h1{font-size:1.5rem}.kpi-card .val{font-size:1.3rem}}
 </style>""", unsafe_allow_html=True)
 
-db.init_db()
+try:
+    db.init_db()
+except Exception:
+    st.error("Database could not be started. Please restart the app or restore from a backup (Backup page).")
+    st.stop()
+
 academy = db.get_setting("academy_name", "Raza Science Academy")
 
-PAGES = ["📊 Dashboard", "👥 Students / طلباء", "✅ Attendance / حاضری", "💰 Fees / فیس", "📄 Reports / رپورٹس", "⚙️ Settings / سیٹنگز"]
+PAGES = ["📊 Dashboard", "👥 Students / طلباء", "✅ Attendance / حاضری", "💰 Fees / فیس",
+         "📝 Results / نتائج", "📄 Reports / رپورٹس", "💾 Backup / بیک اپ", "⚙️ Settings / سیٹنگز"]
 
-# Login
+MODES = ["🌙 Academy (Evening)", "🏫 School (Morning)", "📊 Both (Overview)"]
+MODE_TO_SESSION = {"🌙 Academy (Evening)": "Academy", "🏫 School (Morning)": "School", "📊 Both (Overview)": None}
+
 if "logged_in" not in st.session_state:
     st.session_state.logged_in = False
 if "nav_page" not in st.session_state:
     st.session_state.nav_page = PAGES[0]
+if "mode" not in st.session_state:
+    st.session_state.mode = MODES[0]
 
 def go_to(page_name):
     st.session_state.nav_page = page_name
     st.rerun()
 
+def safe(fn, fallback_msg="Something went wrong. Please try again."):
+    """Run a DB operation; show a friendly error instead of a traceback."""
+    try:
+        return fn()
+    except ValueError as e:
+        st.error(str(e))
+    except Exception:
+        st.error(fallback_msg)
+    return None
+
+# Login
 if not st.session_state.logged_in:
     st.markdown(f"""<div class="login-banner">
         <h1>🎓 {academy}</h1>
-        <p>Academy Manager — Attendance &amp; Fee Register</p>
-        <p class="ur">حاضری اور فیس رجسٹر</p>
+        <p>Academy Manager — Attendance, Fees &amp; Results</p>
+        <p class="ur">حاضری، فیس اور نتائج کا رجسٹر</p>
     </div>""", unsafe_allow_html=True)
 
-    f1, f2, f3 = st.columns(3)
+    f1, f2, f3, f4 = st.columns(4)
     with f1:
         st.markdown("""<div class="feature-card"><div class="ic">✅</div><div class="t">Attendance / حاضری</div><div class="d">Daily marking, monthly register &amp; % reports</div></div>""", unsafe_allow_html=True)
     with f2:
         st.markdown("""<div class="feature-card"><div class="ic">💰</div><div class="t">Fees / فیس</div><div class="d">Collection, defaulters &amp; WhatsApp reminders</div></div>""", unsafe_allow_html=True)
     with f3:
-        st.markdown("""<div class="feature-card"><div class="ic">📄</div><div class="t">Reports / رپورٹس</div><div class="d">One-tap Excel exports for everything</div></div>""", unsafe_allow_html=True)
+        st.markdown("""<div class="feature-card"><div class="ic">📝</div><div class="t">Results / نتائج</div><div class="d">Tests, marks, ranks &amp; printable result sheets</div></div>""", unsafe_allow_html=True)
+    with f4:
+        st.markdown("""<div class="feature-card"><div class="ic">💾</div><div class="t">Backup / بیک اپ</div><div class="d">Daily auto-backups + one-tap restore</div></div>""", unsafe_allow_html=True)
 
     st.markdown("<div style='height:14px'></div>", unsafe_allow_html=True)
     col1, col2, col3 = st.columns([1, 1.2, 1])
@@ -107,13 +130,16 @@ if not st.session_state.logged_in:
                 st.error("Wrong password. Default: admin123 (change in Settings)")
         st.caption("Demo login: admin123 — please change after first login.")
         st.markdown("</div>", unsafe_allow_html=True)
-    st.markdown(f'<div class="app-footer">🎓 {academy} • Academy Manager — Attendance &amp; Fee Register</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="app-footer">🎓 {academy} • Academy Manager — Attendance, Fees &amp; Results</div>', unsafe_allow_html=True)
     st.stop()
 
 # Sidebar
 with st.sidebar:
     st.markdown(f"### 🎓 {academy}")
     st.caption("Academy Manager")
+    mode = st.radio("Mode / موڈ", MODES, index=MODES.index(st.session_state.mode), key="mode_radio")
+    st.session_state.mode = mode
+    st.markdown("---")
     page = st.radio("Menu / مینو", PAGES, index=PAGES.index(st.session_state.nav_page) if st.session_state.nav_page in PAGES else 0, key="nav_radio")
     st.session_state.nav_page = page
     st.markdown("---")
@@ -121,8 +147,16 @@ with st.sidebar:
         st.session_state.logged_in = False
         st.rerun()
 
+SESSION = MODE_TO_SESSION[st.session_state.mode]  # 'Academy' | 'School' | None (Both)
+MODE_LABEL = {"Academy": "🌙 Academy (Evening)", "School": "🏫 School (Morning)", None: "📊 Both (School + Academy)"}[SESSION]
+
 today = date.today()
 cur_month = today.strftime("%Y-%m")
+
+# Database health banner
+_db_ok, _db_msg = db.integrity_check()
+if not _db_ok:
+    st.error(f"⚠️ Database health check failed: {_db_msg}. Please restore from a backup on the Backup page.")
 
 def excel_download(df, filename, label):
     buf = io.BytesIO()
@@ -140,22 +174,60 @@ def kpi_card(col, css_class, icon, label, value, sub=""):
         </div>""", unsafe_allow_html=True)
 
 def footer():
-    st.markdown(f'<div class="app-footer">🎓 {academy} • Academy Manager — Attendance &amp; Fee Register • حاضری اور فیس رجسٹر</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="app-footer">🎓 {academy} • Academy Manager — Attendance, Fees &amp; Results • حاضری، فیس اور نتائج</div>', unsafe_allow_html=True)
+
+def class_selectbox(label, current="", key=None):
+    """Standard class dropdown (Playgroup–Class 12) + any custom classes already in DB + custom text option."""
+    existing = db.get_classes()
+    options = list(dict.fromkeys(db.CLASS_OPTIONS + [c for c in existing if c not in db.CLASS_OPTIONS]))
+    if current and current not in options:
+        options.append(current)
+    options = options + ["✏️ Custom (type below)"]
+    idx = options.index(current) if current in options else 0
+    choice = st.selectbox(label, options, index=idx, key=key)
+    if choice == "✏️ Custom (type below)":
+        return st.text_input("Custom class name", current if current not in db.CLASS_OPTIONS else "", key=(key or "cls") + "_custom")
+    return choice
+
+def board_filter_selectbox(key):
+    return st.selectbox("Filter by Board / بورڈ", ["All"] + list(db.BOARDS), key=key)
 
 # DASHBOARD
 if page.startswith("📊"):
     st.title("📊 Dashboard")
-    st.caption(f"{academy} • {today.strftime('%A, %d %B %Y')}")
-    s = db.dashboard_stats()
+    st.caption(f"{academy} • {MODE_LABEL} • {today.strftime('%A, %d %B %Y')}")
+    s = db.dashboard_stats(session_type=SESSION)
     c1, c2, c3, c4 = st.columns(4)
     kpi_card(c1, "kpi-navy", "👥", "Total Students / کل طلباء", s["total_students"], "active students")
     kpi_card(c2, "kpi-teal", "✅", "Today's Attendance", f"{s['today_pct']}%", f"{s['today_present']}/{s['today_total']} present")
     kpi_card(c3, "kpi-green", "💰", "Collected This Month", f"Rs {s['month_collected']:,.0f}", f"of Rs {s['month_due']:,.0f} due")
     kpi_card(c4, "kpi-amber", "⏳", "Pending This Month", f"Rs {s['month_pending']:,.0f}", "yet to collect")
 
+    if SESSION is None:
+        st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
+        st.subheader("🏫 School vs 🌙 Academy — Comparison")
+        comp = db.session_comparison()
+        comp_rows = []
+        for sess, icon in (("School", "🏫"), ("Academy", "🌙")):
+            cs = comp[sess]
+            comp_rows.append({
+                "Session": f"{icon} {sess}",
+                "Students": cs["total_students"],
+                "Today's Attendance %": cs["today_pct"],
+                "Due (Rs)": cs["month_due"],
+                "Collected (Rs)": cs["month_collected"],
+                "Pending (Rs)": cs["month_pending"],
+            })
+        st.dataframe(pd.DataFrame(comp_rows), use_container_width=True, hide_index=True,
+                     column_config={
+                         "Due (Rs)": st.column_config.NumberColumn(format="Rs %,.0f"),
+                         "Collected (Rs)": st.column_config.NumberColumn(format="Rs %,.0f"),
+                         "Pending (Rs)": st.column_config.NumberColumn(format="Rs %,.0f"),
+                     })
+
     st.markdown("<div style='height:10px'></div>", unsafe_allow_html=True)
     st.markdown("**⚡ Quick Actions / فوری اقدامات**")
-    q1, q2, q3, q4 = st.columns(4)
+    q1, q2, q3, q4, q5 = st.columns(5)
     with q1:
         if st.button("✅ Mark Attendance", use_container_width=True):
             go_to("✅ Attendance / حاضری")
@@ -166,6 +238,9 @@ if page.startswith("📊"):
         if st.button("💰 Record Fee", use_container_width=True):
             go_to("💰 Fees / فیس")
     with q4:
+        if st.button("📝 Enter Marks", use_container_width=True):
+            go_to("📝 Results / نتائج")
+    with q5:
         if st.button("⚠️ View Defaulters", use_container_width=True):
             go_to("💰 Fees / فیس")
 
@@ -173,17 +248,17 @@ if page.startswith("📊"):
     ch1, ch2 = st.columns(2)
     with ch1:
         st.subheader("📈 Attendance % — Last 14 Days")
-        att14 = db.attendance_last_n_days(14)
+        att14 = db.attendance_last_n_days(14, session_type=SESSION)
         if att14:
             adf = pd.DataFrame(att14).set_index("date")[["pct"]]
             adf.columns = ["Attendance %"]
             st.line_chart(adf, color="#0e9a8b", height=240)
-            st.caption("Daily present % across all classes (0 = no attendance marked / holiday).")
+            st.caption("Daily present % (0 = no attendance marked / holiday).")
         else:
             st.info("No attendance data yet.")
     with ch2:
         st.subheader("💵 Fee Collection — Last 6 Months")
-        fee6 = db.fee_collection_last_n_months(6)
+        fee6 = db.fee_collection_last_n_months(6, session_type=SESSION)
         if fee6 and any(f["due"] > 0 for f in fee6):
             fdf = pd.DataFrame(fee6).set_index("month")[["collected", "pending"]]
             fdf.columns = ["Collected (Rs)", "Pending (Rs)"]
@@ -201,109 +276,135 @@ if page.startswith("📊"):
             st.progress(min(pct / 100, 1.0))
             st.write(f"{pct:.1f}% collected — Rs {s['month_collected']:,.0f} of Rs {s['month_due']:,.0f}")
         st.subheader("Defaulters This Month")
-        defs = db.get_defaulters(cur_month)
+        defs = db.get_defaulters(cur_month, session_type=SESSION)
         st.write(f"{len(defs)} student(s) pending")
         if defs:
-            st.dataframe(pd.DataFrame(defs)[["name", "class_name", "phone", "due", "paid"]], use_container_width=True, hide_index=True)
+            st.dataframe(pd.DataFrame(defs)[["name", "class_name", "session_type", "phone", "due", "paid"]], use_container_width=True, hide_index=True)
     with colB:
         st.subheader("Recent Fee Payments")
         if s["recent_fees"]:
             st.dataframe(pd.DataFrame(s["recent_fees"])[["name", "month", "amount_paid", "paid_date", "method"]], use_container_width=True, hide_index=True)
         st.subheader("Today's Attendance")
-        att = db.get_attendance(att_date=today.isoformat())
+        att = db.get_attendance(att_date=today.isoformat(), session_type=SESSION)
         if att:
-            st.dataframe(pd.DataFrame(att)[["name", "class_name", "status"]], use_container_width=True, hide_index=True)
+            st.dataframe(pd.DataFrame(att)[["name", "class_name", "session_type", "status"]], use_container_width=True, hide_index=True)
         else:
             st.info("Attendance not marked yet today. Go to Attendance page.")
 
 # STUDENTS
 elif page.startswith("👥"):
     st.title("👥 Students / طلباء")
-    # Mini chart: students by class
-    by_class = db.students_by_class()
+    st.caption(f"Mode: {MODE_LABEL}")
+    by_class = db.students_by_class(session_type=SESSION)
     if by_class:
         with st.expander("📊 Students by Class / کلاس کے مطابق طلباء", expanded=False):
             cdf = pd.DataFrame(by_class).set_index("class_name")[["count"]]
             cdf.columns = ["Students"]
             st.bar_chart(cdf, color="#0f2a44", height=200)
 
-    tab1, tab2 = st.tabs(["Student List", "Add / Edit Student"])
+    tab1, tab2, tab3 = st.tabs(["Student List", "Add / Edit Student", "📥 Import from CSV"])
     with tab1:
-        sc1, sc2 = st.columns(2)
+        sc1, sc2, sc3 = st.columns(3)
         with sc1:
             search = st.text_input("🔍 Search name / phone")
         with sc2:
-            classes = ["All"] + db.get_classes()
+            classes = ["All"] + db.get_classes(session_type=SESSION)
             cf = st.selectbox("Filter by Class", classes)
-        students = db.get_students(search=search, class_filter=cf, status_filter="All")
+        with sc3:
+            bf = board_filter_selectbox("stu_board_filter")
+        students = db.get_students(search=search, class_filter=cf, status_filter="All", session_type=SESSION, board_filter=bf)
         st.caption(f"{len(students)} student(s) found")
         if students:
             rows = []
             for srow in students:
                 badge = "🟢 Active" if srow.get("status") == "active" else "⚪ Left"
+                sess_icon = "🏫 School" if srow.get("session_type") == "School" else "🌙 Academy"
                 rows.append({
                     "ID": srow["id"], "Name": srow["name"], "Father": srow.get("father_name", ""),
                     "Class": srow.get("class_name", ""), "Section": srow.get("section", ""),
+                    "Session": sess_icon, "Board": srow.get("board", "Punjab Board"),
                     "Phone / WhatsApp": srow.get("phone", ""), "Monthly Fee (Rs)": srow.get("monthly_fee", 0),
                     "Admission": srow.get("admission_date", ""), "Status": badge,
                 })
             df = pd.DataFrame(rows)
             st.dataframe(
                 df, use_container_width=True, hide_index=True,
-                column_config={
-                    "Monthly Fee (Rs)": st.column_config.NumberColumn(format="Rs %,.0f"),
-                    "Status": st.column_config.TextColumn(),
-                },
+                column_config={"Monthly Fee (Rs)": st.column_config.NumberColumn(format="Rs %,.0f")},
             )
-            excel_download(pd.DataFrame(students)[["id", "name", "father_name", "class_name", "section", "phone", "monthly_fee", "admission_date", "status"]], "students.xlsx", "⬇ Export Students to Excel")
+            excel_download(pd.DataFrame(students)[["id", "name", "father_name", "class_name", "section", "session_type", "board", "phone", "monthly_fee", "admission_date", "status"]], "students.xlsx", "⬇ Export Students to Excel")
         else:
             st.info("No students found.")
     with tab2:
         with st.expander("➕ Add / Edit Student — tap to open form", expanded=True):
-            students_all = db.get_students(status_filter="All")
+            students_all = db.get_students(status_filter="All", session_type=SESSION)
             edit_id = st.selectbox("Edit existing (or leave New)", [None] + [s["id"] for s in students_all], format_func=lambda x: "➕ New Student" if x is None else f"{x} - {[s['name'] for s in students_all if s['id']==x][0]}")
             cur = next((s for s in students_all if s["id"] == edit_id), {})
+            default_sess = cur.get("session_type") or (SESSION if SESSION in db.SESSION_TYPES else "Academy")
+            default_board = cur.get("board") if cur.get("board") in db.BOARDS else "Punjab Board"
             with st.form("student_form"):
                 fc1, fc2 = st.columns(2)
                 with fc1:
                     name = st.text_input("Student Name *", cur.get("name", ""))
-                    cls = st.text_input("Class / Grade (e.g. Class 9)", cur.get("class_name", ""))
+                    cls = class_selectbox("Class / Grade", cur.get("class_name", ""), key="stu_class")
                     phone = st.text_input("Phone / WhatsApp", cur.get("phone", ""))
                     adm = st.date_input("Admission Date", value=date.fromisoformat(cur["admission_date"]) if cur.get("admission_date") else today)
                 with fc2:
                     father = st.text_input("Father Name", cur.get("father_name", ""))
                     sec = st.text_input("Section (A/B/C)", cur.get("section", ""))
                     fee = st.number_input("Monthly Fee (Rs)", min_value=0.0, value=float(cur.get("monthly_fee", 0) or 0))
+                    sess_sel = st.selectbox("Session / سیشن", list(db.SESSION_TYPES), index=list(db.SESSION_TYPES).index(default_sess),
+                                            format_func=lambda x: "🏫 School (Morning)" if x == "School" else "🌙 Academy (Evening)")
+                    board_sel = st.selectbox("Board / بورڈ", list(db.BOARDS), index=list(db.BOARDS).index(default_board))
                     status = st.selectbox("Status", ["active", "left"], index=0 if cur.get("status", "active") == "active" else 1)
                 if st.form_submit_button("💾 Save Student", use_container_width=True):
-                    if not name:
+                    if not name.strip():
                         st.error("Name is required")
+                    elif fee < 0:
+                        st.error("Monthly fee cannot be negative")
+                    elif not db.valid_phone(phone):
+                        st.error("Phone number looks invalid — use 10–15 digits, or leave it empty.")
                     elif edit_id:
-                        db.update_student(edit_id, name, father, cls, sec, phone, fee, adm.isoformat(), status)
+                        safe(lambda: db.update_student(edit_id, name, father, cls, sec, phone, fee, adm.isoformat(), status, sess_sel, board_sel))
                         st.success("Updated!")
                         st.rerun()
                     else:
-                        db.add_student(name, father, cls, sec, phone, fee, adm.isoformat(), status)
+                        safe(lambda: db.add_student(name, father, cls, sec, phone, fee, adm.isoformat(), status, sess_sel, board_sel))
                         st.success("Student added!")
                         st.rerun()
             if edit_id and st.button("🗑 Delete Student", type="secondary"):
-                db.delete_student(edit_id)
+                safe(lambda: db.delete_student(edit_id))
                 st.success("Deleted")
                 st.rerun()
+    with tab3:
+        st.markdown("**Bulk-add students from a CSV file.** Columns: `name,class_name,section,session_type,board,monthly_fee,phone` (father_name optional). session_type must be `Academy` or `School`; board must be `Punjab Board`, `Federal Board` or `Other` (blank = Punjab Board).")
+        up = st.file_uploader("Upload students CSV", type=["csv"], key="csv_import")
+        if up is not None:
+            if st.button("📥 Import Students", use_container_width=True):
+                result = safe(lambda: db.import_students_csv(up.getvalue()))
+                if result:
+                    added, skipped, errors = result
+                    st.success(f"Imported {added} student(s). Skipped {skipped}.")
+                    for e in errors[:20]:
+                        st.warning(e)
+                    if added:
+                        st.rerun()
+        sample_csv = "name,class_name,section,session_type,board,monthly_fee,phone\nExample Student,Class 9,A,Academy,Punjab Board,3000,03001234567\n"
+        st.download_button("⬇ Download sample CSV template", sample_csv, file_name="students_template.csv", mime="text/csv")
 
 # ATTENDANCE
 elif page.startswith("✅"):
     st.title("✅ Attendance / حاضری")
+    st.caption(f"Mode: {MODE_LABEL}")
     tab1, tab2, tab3 = st.tabs(["Mark Today", "Monthly Register", "Student % Report"])
     with tab1:
         ac1, ac2 = st.columns(2)
         with ac1:
             att_date = st.date_input("Date", today)
         with ac2:
-            classes = db.get_classes()
+            classes = db.get_classes(session_type=SESSION)
             sel_class = st.selectbox("Class", classes if classes else ["No classes"])
-        students = db.get_students(class_filter=sel_class, status_filter="active")
-        existing = {a["student_id"]: a["status"] for a in db.get_attendance(att_date=att_date.isoformat())}
+        students = db.get_students(class_filter=sel_class, status_filter="active", session_type=SESSION)
+        existing = {a["student_id"]: a["status"] for a in db.get_attendance(att_date=att_date.isoformat(), session_type=SESSION)}
         if students:
             st.caption("Select status for each student — summary updates live. Then tap Save.")
             choices = {}
@@ -313,7 +414,6 @@ elif page.startswith("✅"):
                     index=["Present", "Absent", "Leave"].index(existing.get(srow["id"], "Present")),
                     key=f"att_{att_date.isoformat()}_{srow['id']}",
                 )
-            # Live summary chips (from current selections)
             live_counts = {"Present": 0, "Absent": 0, "Leave": 0}
             for v in choices.values():
                 live_counts[v] += 1
@@ -327,17 +427,18 @@ elif page.startswith("✅"):
                 unsafe_allow_html=True,
             )
             if st.button("💾 Save Attendance", use_container_width=True):
-                for sid, stt in choices.items():
-                    db.mark_attendance(sid, att_date.isoformat(), stt)
+                def _save():
+                    for sid, stt in choices.items():
+                        db.mark_attendance(sid, att_date.isoformat(), stt)
+                safe(_save, "Attendance could not be saved. Please try again.")
                 st.success("Attendance saved!")
                 st.rerun()
         else:
             st.info("No active students in this class.")
-        # Class-wise chart for the month of selected date
         st.markdown("---")
         st.subheader("📊 Class-wise Attendance % (this month)")
         month_of_date = att_date.strftime("%Y-%m")
-        cap = db.class_attendance_percent(month_of_date)
+        cap = db.class_attendance_percent(month_of_date, session_type=SESSION)
         if cap:
             capdf = pd.DataFrame(cap).set_index("class_name")[["pct"]]
             capdf.columns = ["Attendance %"]
@@ -345,22 +446,30 @@ elif page.startswith("✅"):
         else:
             st.info("No attendance data for this month yet.")
     with tab2:
-        month = st.selectbox("Month", db.recent_month_options(6), index=0, key="regmonth")
-        rows = db.get_attendance(month=month)
+        rc1, rc2 = st.columns(2)
+        with rc1:
+            month = st.selectbox("Month", db.recent_month_options(6), index=0, key="regmonth")
+        with rc2:
+            reg_board = board_filter_selectbox("reg_board_filter")
+        rows = db.get_attendance(month=month, session_type=SESSION, board_filter=reg_board)
         if rows:
             df = pd.DataFrame(rows)
             pivot = df.pivot_table(index=["name", "class_name"], columns="att_date", values="status", aggfunc="first").fillna("-")
             st.dataframe(pivot, use_container_width=True)
-            excel_download(df[["att_date", "name", "class_name", "section", "status"]], f"attendance_{month}.xlsx", "⬇ Export Register to Excel")
+            excel_download(df[["att_date", "name", "class_name", "section", "session_type", "status"]], f"attendance_{month}.xlsx", "⬇ Export Register to Excel")
         else:
             st.info("No attendance for this month.")
     with tab3:
-        month2 = st.selectbox("Month for %", db.recent_month_options(6), index=0, key="pctmonth")
-        students = db.get_students(status_filter="active")
+        pc1, pc2 = st.columns(2)
+        with pc1:
+            month2 = st.selectbox("Month for %", db.recent_month_options(6), index=0, key="pctmonth")
+        with pc2:
+            pct_board = board_filter_selectbox("pct_board_filter")
+        students = db.get_students(status_filter="active", session_type=SESSION, board_filter=pct_board)
         report = []
         for srow in students:
             pct, total, present = db.attendance_percent(srow["id"], month2)
-            report.append({"Name": srow["name"], "Class": srow["class_name"], "Present": present, "Total Days": total, "Attendance %": pct})
+            report.append({"Name": srow["name"], "Class": srow["class_name"], "Session": srow.get("session_type", ""), "Board": srow.get("board", ""), "Present": present, "Total Days": total, "Attendance %": pct})
         if report:
             rdf = pd.DataFrame(report)
             st.dataframe(
@@ -372,30 +481,37 @@ elif page.startswith("✅"):
 # FEES
 elif page.startswith("💰"):
     st.title("💰 Fees / فیس")
+    st.caption(f"Mode: {MODE_LABEL}")
     tab1, tab2, tab3 = st.tabs(["Record Fee", "Monthly Fees", "Defaulters + WhatsApp"])
     with tab1:
-        students = db.get_students(status_filter="active")
+        students = db.get_students(status_filter="active", session_type=SESSION)
         if students:
             sel = st.selectbox("Student", students, format_func=lambda s: f"{s['name']} — {s['class_name']} (Rs {s['monthly_fee']:,.0f})")
             with st.form("fee_form"):
                 ff1, ff2 = st.columns(2)
                 with ff1:
                     month = st.text_input("Month (YYYY-MM)", cur_month)
-                    due = st.number_input("Amount Due (Rs)", value=float(sel["monthly_fee"]))
+                    due = st.number_input("Amount Due (Rs)", min_value=0.0, value=float(sel["monthly_fee"]))
                     pdate = st.date_input("Paid Date", today)
                 with ff2:
-                    paid = st.number_input("Amount Paid (Rs)", value=float(sel["monthly_fee"]))
+                    paid = st.number_input("Amount Paid (Rs)", min_value=0.0, value=float(sel["monthly_fee"]))
                     method = st.selectbox("Method", ["Cash", "Bank", "Easypaisa", "JazzCash"])
                     note = st.text_input("Note (optional)")
                 if st.form_submit_button("💾 Record Fee", use_container_width=True):
-                    db.record_fee(sel["id"], month, due, paid, pdate.isoformat(), method, note)
-                    st.success("Fee recorded!")
+                    if due < 0 or paid < 0:
+                        st.error("Fee amounts cannot be negative.")
+                    else:
+                        safe(lambda: db.record_fee(sel["id"], month, due, paid, pdate.isoformat(), method, note))
+                        st.success("Fee recorded!")
         else:
             st.info("No active students.")
     with tab2:
-        month = st.selectbox("Month", db.recent_month_options(6), index=0, key="feemonth")
-        fees = db.get_fees(month)
-        # Progress vs target (sum of dues for the month)
+        fc1, fc2 = st.columns(2)
+        with fc1:
+            month = st.selectbox("Month", db.recent_month_options(6), index=0, key="feemonth")
+        with fc2:
+            fee_board = board_filter_selectbox("fee_board_filter")
+        fees = db.get_fees(month, session_type=SESSION, board_filter=fee_board)
         if fees:
             total_due = sum(float(f["amount_due"] or 0) for f in fees)
             total_paid = sum(float(f["amount_paid"] or 0) for f in fees)
@@ -409,7 +525,7 @@ elif page.startswith("💰"):
         else:
             st.info("No fee target for this month yet.")
         if fees:
-            df = pd.DataFrame(fees)[["name", "class_name", "month", "amount_due", "amount_paid", "paid_date", "method"]]
+            df = pd.DataFrame(fees)[["name", "class_name", "session_type", "board", "month", "amount_due", "amount_paid", "paid_date", "method"]]
             df["Balance"] = df["amount_due"] - df["amount_paid"]
             st.dataframe(
                 df, use_container_width=True, hide_index=True,
@@ -424,13 +540,18 @@ elif page.startswith("💰"):
         else:
             st.info("No fee records for this month.")
     with tab3:
-        month = st.selectbox("Month", db.recent_month_options(6), index=0, key="defmonth")
-        defs = db.get_defaulters(month)
+        dc1, dc2 = st.columns(2)
+        with dc1:
+            month = st.selectbox("Month", db.recent_month_options(6), index=0, key="defmonth")
+        with dc2:
+            def_board = board_filter_selectbox("def_board_filter")
+        defs = db.get_defaulters(month, session_type=SESSION, board_filter=def_board)
         st.markdown(f'<span class="chip chip-l">⚠️ {len(defs)} defaulter(s) for {month}</span>', unsafe_allow_html=True)
         for d in defs:
             balance = d["due"] - d["paid"]
+            sess_icon = "🏫" if d.get("session_type") == "School" else "🌙"
             st.markdown(f"""<div class="def-card">
-                <div class="nm">👤 {d['name']}</div>
+                <div class="nm">👤 {d['name']} {sess_icon}</div>
                 <div class="meta">{d['class_name']} {d['section']} • 📞 {d['phone']}</div>
                 <div>Balance: <span class="bal">Rs {balance:,.0f}</span> <span class="meta">(Due Rs {d['due']:,.0f} • Paid Rs {d['paid']:,.0f})</span></div>
             </div>""", unsafe_allow_html=True)
@@ -449,30 +570,234 @@ elif page.startswith("💰"):
         if defs:
             excel_download(pd.DataFrame(defs), f"defaulters_{month}.xlsx", "⬇ Export Defaulters to Excel")
 
+# RESULTS
+elif page.startswith("📝"):
+    st.title("📝 Results / نتائج")
+    st.caption(f"Mode: {MODE_LABEL} • Pass = {db.PASS_PERCENT:.0f}% • Ties share the same rank (dense ranking)")
+    rtab1, rtab2, rtab3, rtab4 = st.tabs(["➕ Create Test", "✍️ Enter Marks", "🏆 Result Sheet", "👤 Student Profile"])
+
+    with rtab1:
+        with st.form("test_form"):
+            tc1, tc2 = st.columns(2)
+            with tc1:
+                t_sess = st.selectbox("Session / سیشن", list(db.SESSION_TYPES),
+                                      index=list(db.SESSION_TYPES).index(SESSION) if SESSION in db.SESSION_TYPES else 0,
+                                      format_func=lambda x: "🏫 School (Morning)" if x == "School" else "🌙 Academy (Evening)")
+                t_class = class_selectbox("Class", "Class 9", key="test_class")
+                t_subject = st.text_input("Subject (e.g. Mathematics)", "Mathematics")
+            with tc2:
+                t_name = st.text_input("Test Name (e.g. Grip Test)", "Grip Test")
+                t_total = st.number_input("Total Marks", min_value=1.0, value=45.0, step=1.0)
+                t_date = st.date_input("Test Date", today)
+            if st.form_submit_button("➕ Create Test", use_container_width=True):
+                if not t_class.strip() or not t_subject.strip() or not t_name.strip():
+                    st.error("Class, subject and test name are required.")
+                else:
+                    tid = safe(lambda: db.create_test(t_sess, t_class.strip(), t_subject.strip(), t_name.strip(), t_total, t_date.isoformat()))
+                    if tid:
+                        st.success(f"Test created (ID {tid}). Now go to Enter Marks.")
+                        st.rerun()
+        tests = db.get_tests(session_type=SESSION)
+        if tests:
+            st.subheader("Existing Tests")
+            tdf = pd.DataFrame(tests)[["id", "session_type", "class_name", "subject", "test_name", "total_marks", "test_date"]]
+            st.dataframe(tdf, use_container_width=True, hide_index=True)
+            del_id = st.selectbox("Delete a test (and its marks)", [None] + [t["id"] for t in tests],
+                                  format_func=lambda x: "— select —" if x is None else f"{x}: {[t['subject'] for t in tests if t['id']==x][0]} — {[t['test_name'] for t in tests if t['id']==x][0]}")
+            if del_id and st.button("🗑 Delete Selected Test", type="secondary"):
+                safe(lambda: db.delete_test(del_id))
+                st.success("Test deleted.")
+                st.rerun()
+
+    tests_all = db.get_tests(session_type=SESSION)
+
+    with rtab2:
+        if not tests_all:
+            st.info("No tests yet. Create one in the Create Test tab.")
+        else:
+            sel_test = st.selectbox("Select Test", tests_all,
+                                    format_func=lambda t: f"{t['subject']} — {t['test_name']} • {t['class_name']} • Total {t['total_marks']:g} • {t['test_date']}",
+                                    key="marks_test")
+            class_students = db.get_students(class_filter=sel_test["class_name"], status_filter="active", session_type=sel_test["session_type"])
+            existing_marks = db.get_marks_map(sel_test["id"])
+            if not class_students:
+                st.info(f"No active students in {sel_test['class_name']} ({sel_test['session_type']}).")
+            else:
+                st.caption(f"Enter obtained marks (0 – {sel_test['total_marks']:g}). Leave a student blank to skip / clear.")
+                with st.form("marks_form"):
+                    marks_input = {}
+                    for srow in class_students:
+                        cur_val = existing_marks.get(srow["id"])
+                        marks_input[srow["id"]] = st.number_input(
+                            f"{srow['name']}", min_value=0.0, max_value=float(sel_test["total_marks"]),
+                            value=float(cur_val) if cur_val is not None else None, step=1.0,
+                            key=f"mark_{sel_test['id']}_{srow['id']}",
+                        )
+                    if st.form_submit_button("💾 Save Marks", use_container_width=True):
+                        ok = safe(lambda: db.set_marks(sel_test["id"], marks_input))
+                        if ok is not None:
+                            st.success("Marks saved! See the Result Sheet tab.")
+                            st.rerun()
+
+    with rtab3:
+        if not tests_all:
+            st.info("No tests yet. Create one in the Create Test tab.")
+        else:
+            sel_test2 = st.selectbox("Select Test", tests_all,
+                                     format_func=lambda t: f"{t['subject']} — {t['test_name']} • {t['class_name']} • Total {t['total_marks']:g} • {t['test_date']}",
+                                     key="sheet_test")
+            results = db.get_test_results(sel_test2["id"])
+            summary = db.test_summary(sel_test2["id"])
+            if not results:
+                st.info("No marks entered for this test yet.")
+            else:
+                sc1, sc2, sc3, sc4, sc5 = st.columns(5)
+                sc1.metric("Class Average", f"{summary['average']}%")
+                sc2.metric("Highest", f"{summary['highest']}%")
+                sc3.metric("Lowest", f"{summary['lowest']}%")
+                sc4.metric("Pass % (≥33%)", f"{summary['pass_percent']}%")
+                sc5.metric("Students", summary["count"])
+                sess_icon = "🏫" if sel_test2["session_type"] == "School" else "🌙"
+                st.markdown(f'<div class="result-title">{sess_icon} {academy} — {sel_test2["subject"]} {sel_test2["class_name"]} • {sel_test2["test_name"]} (Total Marks {sel_test2["total_marks"]:g}) • {sel_test2["test_date"]}</div>', unsafe_allow_html=True)
+                medals = {1: "🥇", 2: "🥈", 3: "🥉"}
+                html_rows = ""
+                for i, r in enumerate(results, start=1):
+                    cls = ' class="top3"' if r["rank"] <= 3 else ""
+                    rank_label = f"{medals.get(r['rank'], '')} {r['rank']}".strip()
+                    pass_label = "✅ Pass" if r["percentage"] >= db.PASS_PERCENT else "❌ Fail"
+                    html_rows += f"<tr{cls}><td>{i}</td><td>{r['name']}</td><td>{r.get('board','')}</td><td>{r['obtained']:g} / {r['total']:g}</td><td>{r['percentage']:.1f}%</td><td>{rank_label}</td><td>{pass_label}</td></tr>"
+                st.markdown(f"""<table class="result-sheet">
+                    <tr><th>Sr.</th><th>Student Name</th><th>Board</th><th>Marks</th><th>% Age</th><th>Rank</th><th>Result</th></tr>
+                    {html_rows}
+                </table>""", unsafe_allow_html=True)
+                st.caption("🖨️ To print: use your browser's Print (Ctrl+P) — sidebar and buttons are hidden automatically. Top-3 ranks are highlighted.")
+                rdf = pd.DataFrame(results)[["name", "class_name", "board", "obtained", "total", "percentage", "rank"]]
+                rdf.columns = ["Student Name", "Class", "Board", "Obtained", "Total", "% Age", "Rank"]
+                excel_download(rdf, f"result_{sel_test2['subject']}_{sel_test2['class_name']}.xlsx", "⬇ Export Result Sheet to Excel")
+
+    with rtab4:
+        prof_board = board_filter_selectbox("profile_board_filter")
+        all_students = db.get_students(status_filter="All", session_type=SESSION, board_filter=prof_board)
+        if not all_students:
+            st.info("No students match this mode/board filter yet.")
+        else:
+            sel_stu = st.selectbox("Select Student", all_students,
+                                   format_func=lambda s: f"{s['name']} — {s['class_name']} {s['section']} ({s['session_type']} • {s.get('board','')})",
+                                   key="profile_student")
+            pct_all, total_days, present_days = db.attendance_percent(sel_stu["id"])
+            fee_status = db.student_fee_status(sel_stu["id"])
+            stu_results = db.student_results(sel_stu["id"])
+            pc1, pc2, pc3, pc4 = st.columns(4)
+            pc1.metric("Attendance % (all time)", f"{pct_all}%", f"{present_days}/{total_days} days")
+            pc2.metric(f"Fee {fee_status['month']}", fee_status["status"], f"Balance Rs {fee_status['balance']:,.0f}")
+            pc3.metric("Tests Taken", len(stu_results))
+            if stu_results:
+                avg_pct = round(sum(r["percentage"] for r in stu_results) / len(stu_results), 1)
+                pc4.metric("Average % (tests)", f"{avg_pct}%")
+            else:
+                pc4.metric("Average % (tests)", "—")
+            st.markdown(f"**{sel_stu['name']}** • {sel_stu['class_name']} {sel_stu['section']} • {sel_stu['session_type']} • 📚 {sel_stu.get('board','Punjab Board')} • 📞 {sel_stu.get('phone','')} • Monthly Fee Rs {sel_stu.get('monthly_fee',0):,.0f}")
+            if stu_results:
+                st.subheader("Test History")
+                hist = pd.DataFrame(stu_results)[["test_date", "subject", "test_name", "obtained", "total", "percentage", "rank", "class_size"]]
+                hist.columns = ["Date", "Subject", "Test", "Obtained", "Total", "% Age", "Rank", "Class Size"]
+                st.dataframe(hist, use_container_width=True, hide_index=True,
+                             column_config={"% Age": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%.1f%%")})
+                if len(stu_results) >= 2:
+                    st.subheader("📈 Performance Trend")
+                    trend = pd.DataFrame(stu_results).set_index("test_date")[["percentage"]]
+                    trend.columns = ["% Age"]
+                    st.line_chart(trend, color="#0e9a8b", height=220)
+                excel_download(hist, f"profile_{sel_stu['name'].replace(' ', '_')}.xlsx", "⬇ Export Student Profile to Excel")
+            else:
+                st.info("No test results for this student yet.")
+
 # REPORTS
 elif page.startswith("📄"):
     st.title("📄 Reports / رپورٹس")
+    st.caption(f"Mode: {MODE_LABEL}")
     st.subheader("Export All Students")
-    students = db.get_students(status_filter="All")
+    students = db.get_students(status_filter="All", session_type=SESSION)
     if students:
         excel_download(pd.DataFrame(students), "all_students.xlsx", "⬇ Students Excel")
     st.subheader("Export Attendance (Month)")
     m1 = st.selectbox("Month (YYYY-MM)", db.recent_month_options(6), index=0, key="repatt")
-    rows = db.get_attendance(month=m1)
+    rows = db.get_attendance(month=m1, session_type=SESSION)
     if rows:
         excel_download(pd.DataFrame(rows), f"attendance_{m1}.xlsx", "⬇ Attendance Excel")
     st.subheader("Export Fees (Month)")
-    fees = db.get_fees(m1)
+    fees = db.get_fees(m1, session_type=SESSION)
     if fees:
         excel_download(pd.DataFrame(fees), f"fees_{m1}.xlsx", "⬇ Fees Excel")
     st.subheader("Fee Collection Summary")
-    s = db.dashboard_stats()
+    s = db.dashboard_stats(session_type=SESSION)
     rc1, rc2, rc3 = st.columns(3)
     rc1.metric("Due (this month)", f"Rs {s['month_due']:,.0f}")
     rc2.metric("Collected", f"Rs {s['month_collected']:,.0f}")
     rc3.metric("Pending", f"Rs {s['month_pending']:,.0f}")
     if s["month_due"]:
         st.progress(min(s["month_collected"] / s["month_due"], 1.0))
+
+# BACKUP
+elif page.startswith("💾"):
+    st.title("💾 Backup & Data Safety / بیک اپ")
+    st.markdown("Your data is protected three ways: **daily auto-backups** (last 7 kept), **one-tap full backup download**, and **safe restore** (checks the file first and keeps a safety copy of current data).")
+
+    st.subheader("🩺 Database Health")
+    ok, msg = db.integrity_check()
+    if ok:
+        st.success("✅ Database integrity check passed — data is healthy.")
+    else:
+        st.error(f"⚠️ Database integrity check failed: {msg}. Restore from a backup below.")
+
+    st.subheader("⬇ Download Full Backup")
+    st.caption("ZIP containing the database + CSV copies of students, attendance, fees, tests and marks. Keep this file somewhere safe (USB / Google Drive).")
+    backup_bytes = safe(lambda: db.create_backup_zip(), "Backup could not be created. Please try again.")
+    if backup_bytes:
+        st.download_button("💾 Download Full Backup (ZIP)", backup_bytes,
+                           file_name=f"academy_backup_{datetime.now().strftime('%Y%m%d_%H%M')}.zip", mime="application/zip", use_container_width=True)
+
+    st.subheader("📊 Download All Data as Excel")
+    st.caption("One workbook with a sheet per table (students, attendance, fees, tests, marks).")
+    all_tables = safe(lambda: db.export_all_tables())
+    if all_tables:
+        buf = io.BytesIO()
+        with pd.ExcelWriter(buf, engine="openpyxl") as w:
+            for tname, trows in all_tables.items():
+                pd.DataFrame(trows).to_excel(w, sheet_name=tname, index=False)
+        st.download_button("📊 Download All Data (Excel)", buf.getvalue(),
+                           file_name=f"academy_all_data_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx",
+                           mime="application/vnd.openxmlformats-officedocument.spreadsheetml-officedocument.spreadsheetml-officedocument.spreadsheetml.sheet",
+                           use_container_width=True)
+
+    st.subheader("🕐 Automatic Daily Backups")
+    backups = db.list_auto_backups()
+    if backups:
+        for b in backups:
+            bc1, bc2 = st.columns([3, 1])
+            with bc1:
+                st.write(f"🗄️ **{b['name']}** — {b['size_kb']} KB")
+            with bc2:
+                try:
+                    with open(b["path"], "rb") as fh:
+                        st.download_button("⬇ Download", fh.read(), file_name=b["name"], mime="application/octet-stream", key=f"dl_{b['name']}")
+                except OSError:
+                    st.caption("unavailable")
+    else:
+        st.info("No auto-backups yet — one is created automatically each day the app runs.")
+
+    st.subheader("♻️ Restore from Backup")
+    st.warning("Restoring replaces ALL current data with the backup. A safety copy of current data is saved automatically before restoring.")
+    restore_file = st.file_uploader("Upload backup ZIP (or .db file)", type=["zip", "db"], key="restore_up")
+    confirm = st.checkbox("I understand this will replace all current data", key="restore_confirm")
+    if restore_file is not None and confirm:
+        if st.button("♻️ Restore Now", use_container_width=True):
+            ok_r, msg_r = db.restore_from_bytes(restore_file.getvalue(), restore_file.name)
+            if ok_r:
+                st.success(msg_r + " Reloading…")
+                st.rerun()
+            else:
+                st.error(msg_r)
 
 # SETTINGS
 elif page.startswith("⚙️"):
@@ -499,6 +824,6 @@ elif page.startswith("⚙️"):
             db.set_setting("admin_password", db.hash_pw(new1))
             st.success("Password changed!")
     st.markdown("</div>", unsafe_allow_html=True)
-    st.info("Default password was admin123. Change it before selling/giving to a client.")
+    st.info("Default password was admin123. Change it before selling/giving to a client. Tip: download a full backup from the Backup page every week and keep it on USB/Google Drive.")
 
 footer()

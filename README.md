@@ -19,7 +19,7 @@ Attendance + Fee Register for small academies — replaces paper registers.
 - **Excel export:** students, attendance, fees, defaulters
 - **WhatsApp reminders:** ready-to-copy Urdu + English messages with wa.me links (no auto-sending)
 - **Settings:** academy name, change password
-- **Demo data:** 12 students, 3 classes... seeded automatically on first run (delete `academy.db` to reset)
+- **Demo data:** 60 fictional students (Academy Class 9 + 10, School Class 6/7/8) + 2 sample tests, seeded automatically on first run (delete `academy.db` to reset)
 
 ## Data & Deployment Notes
 - Data lives in `academy.db` (SQLite) next to `app.py`. **Back this file up regularly.**
@@ -33,3 +33,29 @@ Attendance + Fee Register for small academies — replaces paper registers.
 - `db.py` — database layer (SQLite)
 - `test_db.py` — automated DB test
 - `requirements.txt`, `run_app.bat`, `run_app.sh`
+
+## School + Academy Combined Mode
+- One app serves both: **🏫 School (Morning)** and **🌙 Academy (Evening)**. Use the Mode switcher in the sidebar.
+- Every student has a session type (Academy/School). Students, attendance, fees, results, charts and exports all follow the selected mode.
+- **📊 Both (Overview)** mode shows combined totals plus a School vs Academy comparison on the Dashboard.
+
+## Results Module
+- Create tests (subject, class, total marks, date), enter marks per student, and get auto percentage + **dense ranking** (ties share a rank), class average, highest/lowest, pass % (pass = 33%).
+- Printable result sheet (green header, top-3 highlighted) + Excel export.
+- Student Profile: attendance %, fee status, full test history with trend chart.
+
+## Backup & Data Safety
+- **Daily auto-backup:** a timestamped copy is saved in `backups/` once per day; last 7 kept.
+- **Backup page:** Download full backup (ZIP: database + CSVs), download all data as Excel, restore from a backup ZIP/.db (integrity-checked first; a pre-restore safety copy is kept).
+- Database runs in WAL mode with foreign keys on; integrity is checked on startup and shown on the Backup page.
+- **Recommendation:** download a full backup weekly and keep it on USB / Google Drive.
+
+## ⚠️ Privacy: real student names
+- The demo/seed data in this code is **100% fictional** — safe to publish on GitHub.
+- Real student lists live ONLY in a local CSV (e.g. `real_students_import.csv` in the local copy) and are added via **Students → Import from CSV** on the local machine.
+- **Never commit real student names, phone numbers, or the `academy.db` database to GitHub.**
+
+## Classes & Boards
+- Class dropdown covers **Playgroup, Nursery, KG, Class 1–12** (custom class names still allowed).
+- Every student has a **Board**: `Punjab Board` / `Federal Board` / `Other`. Filter by board on Students, Attendance, Fees and Results pages; board shows on student profiles and result sheets.
+- CSV import accepts an optional `board` column (blank = Punjab Board).
