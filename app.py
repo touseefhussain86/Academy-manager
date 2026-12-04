@@ -3,6 +3,12 @@ import pandas as pd
 from datetime import date, datetime
 import io, os, urllib.parse
 import db
+try:
+    import pdfgen
+    PDF_OK = True
+except Exception:
+    pdfgen = None
+    PDF_OK = False
 
 try:
     from logo_data import logo_bytes as _logo_bytes
@@ -49,6 +55,16 @@ a[data-testid="stLinkButton"]{border-radius:10px !important;font-weight:600}
 .def-card .nm{font-weight:800;color:#0f2a44;font-size:1.02rem}
 .def-card .meta{color:#5a6b7d;font-size:.9rem}
 .def-card .bal{color:#b42318;font-weight:800}
+.notice-card{background:#fff;border-radius:14px;padding:14px 16px;box-shadow:0 3px 10px rgba(15,42,68,.07);border-left:6px solid #0e9a8b;margin-bottom:10px}
+.notice-card .nt{font-weight:800;color:#0f2a44;font-size:1.02rem}
+.notice-card .nm2{color:#5a6b7d;font-size:.82rem;margin:2px 0 6px 0}
+.notice-card .nb{color:#0f2a44;font-size:.95rem;white-space:pre-wrap}
+.print-doc{background:#fff;border:2px solid #0e9a8b;border-radius:12px;padding:22px;max-width:640px;margin:0 auto}
+.print-doc h2{color:#0f2a44 !important;text-align:center;margin:4px 0}
+.print-doc table{width:100%;border-collapse:collapse;margin-top:10px}
+.print-doc td{padding:6px 8px;border:1px solid #cfe3d4;color:#0f2a44 !important;font-size:.95rem}
+.print-doc td.lb{font-weight:700;color:#5a6b7d !important;background:#eaf5ec;width:34%}
+.print-doc .amt{font-weight:800}
 .badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.78rem;font-weight:700}
 .badge-active{background:#e3f6ef;color:#0b7d4f !important}
 .badge-left{background:#eef2f6;color:#5a6b7d !important}
@@ -77,7 +93,8 @@ except Exception:
 academy = db.get_setting("academy_name", "Raza Science Academy")
 
 PAGES = ["📊 Dashboard", "👥 Students / طلباء", "✅ Attendance / حاضری", "💰 Fees / فیس",
-         "📝 Results / نتائج", "📄 Reports / رپورٹس", "💾 Backup / بیک اپ", "⚙️ Settings / سیٹنگز"]
+         "📝 Results / نتائج", "🗓️ Timetable / ٹائم ٹیبل", "📢 Notices / نوٹس",
+         "📄 Reports / رپورٹس", "💾 Backup / بیک اپ", "⚙️ Settings / سیٹنگز"]
 
 MODES = ["🌙 Academy (Evening)", "🏫 School (Morning)", "📊 Both (Overview)"]
 MODE_TO_SESSION = {"🌙 Academy (Evening)": "Academy", "🏫 School (Morning)": "School", "📊 Both (Overview)": None}
@@ -153,6 +170,20 @@ with st.sidebar:
     st.markdown("---")
     page = st.radio("Menu / مینو", PAGES, index=PAGES.index(st.session_state.nav_page) if st.session_state.nav_page in PAGES else 0, key="nav_radio")
     st.session_state.nav_page = page
+    st.markdown("---")
+    st.markdown("**🔍 Search Student / طالب علم تلاش کریں**")
+    _gs_query = st.text_input("Name or phone", key="global_search", placeholder="Type name…")
+    if _gs_query.strip():
+        _gs_results = db.get_students(search=_gs_query.strip(), status_filter="All")
+        if _gs_results:
+            _gs_pick = st.selectbox("Matches", _gs_results,
+                                    format_func=lambda s: f"{s['name']} — {s['class_name']} ({s['session_type']})",
+                                    key="global_search_pick")
+            if st.button("👤 Open Profile", use_container_width=True):
+                st.session_state["profile_student_id_sel"] = _gs_pick["id"]
+                go_to("📝 Results / نتائج")
+        else:
+            st.caption("No student found.")
     st.markdown("---")
     if st.button("🚪 Logout"):
         st.session_state.logged_in = False
@@ -277,6 +308,37 @@ if page.startswith("📊"):
             st.caption("Collected vs pending per month.")
         else:
             st.info("No fee data yet.")
+
+    st.markdown("---")
+    nb1, nb2 = st.columns(2)
+    with nb1:
+        st.subheader("📢 Notice Board / نوٹس بورڈ")
+        dash_notices = db.get_notices(session_type=SESSION, limit=5)
+        if dash_notices:
+            for n in dash_notices:
+                aud_icon = {"All": "🌐 All", "School": "🏫 School", "Academy": "🌙 Academy"}.get(n["audience"], n["audience"])
+                st.markdown(f"""<div class="notice-card">
+                    <div class="nt">📌 {n['title']}</div>
+                    <div class="nm2">{aud_icon} • {n['notice_date']}</div>
+                    <div class="nb">{n['body']}</div>
+                </div>""", unsafe_allow_html=True)
+            if st.button("📢 Manage Notices", use_container_width=True):
+                go_to("📢 Notices / نوٹس")
+        else:
+            st.info("No notices yet. Post one from the Notices page.")
+    with nb2:
+        st.subheader("⚠️ Low Attendance Alerts / کم حاضری")
+        st.caption(f"Students below 75% attendance in {cur_month}")
+        low_att = db.low_attendance_students(cur_month, threshold=75.0, session_type=SESSION)
+        if low_att:
+            st.markdown(f'<span class="chip chip-a">⚠️ {len(low_att)} student(s) below 75%</span>', unsafe_allow_html=True)
+            ladf = pd.DataFrame(low_att)[["name", "class_name", "session_type", "pct", "present", "total_days", "phone"]]
+            ladf.columns = ["Name", "Class", "Session", "Attendance %", "Present", "Days", "Phone"]
+            st.dataframe(ladf, use_container_width=True, hide_index=True,
+                         column_config={"Attendance %": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%.1f%%")})
+            excel_download(ladf, f"low_attendance_{cur_month}.xlsx", "⬇ Export Low-Attendance List")
+        else:
+            st.success("✅ No student below 75% attendance this month.")
 
     st.markdown("---")
     colA, colB = st.columns(2)
@@ -493,7 +555,7 @@ elif page.startswith("✅"):
 elif page.startswith("💰"):
     st.title("💰 Fees / فیس")
     st.caption(f"Mode: {MODE_LABEL}")
-    tab1, tab2, tab3 = st.tabs(["Record Fee", "Monthly Fees", "Defaulters + WhatsApp"])
+    tab1, tab2, tab3, tab4 = st.tabs(["Record Fee", "Monthly Fees", "🧾 Receipts / رسید", "📲 Reminders / یاددہانی"])
     with tab1:
         students = db.get_students(status_filter="active", session_type=SESSION)
         if students:
@@ -551,6 +613,51 @@ elif page.startswith("💰"):
         else:
             st.info("No fee records for this month.")
     with tab3:
+        st.subheader("🧾 Fee Receipt / فیس رسید")
+        st.caption("Pick a recorded payment to view a printable receipt and download it as PDF.")
+        rc1, rc2 = st.columns(2)
+        with rc1:
+            rmonth = st.selectbox("Month", db.recent_month_options(6), index=0, key="receiptmonth")
+        with rc2:
+            rboard = board_filter_selectbox("receipt_board_filter")
+        paid_fees = [f for f in db.get_fees(rmonth, session_type=SESSION, board_filter=rboard) if float(f.get("amount_paid") or 0) > 0]
+        if not paid_fees:
+            st.info("No payments recorded for this month/filter yet. Record a fee first (Record Fee tab).")
+        else:
+            sel_fee = st.selectbox("Select Payment", paid_fees,
+                                   format_func=lambda f: f"{f['name']} — {f['class_name']} • Rs {float(f['amount_paid']):,.0f} • {f.get('paid_date') or ''} • {f.get('method') or ''}",
+                                   key="receipt_pick")
+            rec = db.get_fee_record(sel_fee["id"])
+            if rec:
+                due_r = float(rec["amount_due"] or 0); paid_r = float(rec["amount_paid"] or 0)
+                sess_r = "🏫 School (Morning)" if rec["session_type"] == "School" else "🌙 Academy (Evening)"
+                st.markdown(f"""<div class="print-doc">
+                    <h2>{academy}</h2>
+                    <h2 style="font-size:1.1rem">🧾 FEE RECEIPT / فیس رسید</h2>
+                    <table>
+                        <tr><td class="lb">Receipt No</td><td>RCPT-{int(rec['id']):05d}</td><td class="lb">Date</td><td>{rec.get('paid_date') or today.isoformat()}</td></tr>
+                        <tr><td class="lb">Student / طالب علم</td><td>{rec['name']}</td><td class="lb">Father / والد</td><td>{rec.get('father_name') or '-'}</td></tr>
+                        <tr><td class="lb">Class / کلاس</td><td>{rec['class_name']} {rec.get('section') or ''}</td><td class="lb">Session</td><td>{sess_r}</td></tr>
+                        <tr><td class="lb">Board / بورڈ</td><td>{rec.get('board') or '-'}</td><td class="lb">Fee Month / مہینہ</td><td>{rec['month']}</td></tr>
+                        <tr><td class="lb">Amount Due</td><td>Rs {due_r:,.0f}</td><td class="lb">Method</td><td>{rec.get('method') or '-'}</td></tr>
+                        <tr><td class="lb">Amount Paid</td><td class="amt">Rs {paid_r:,.0f}</td><td class="lb">Balance</td><td class="amt">Rs {due_r-paid_r:,.0f}</td></tr>
+                    </table>
+                    <p style="margin-top:10px">In words: <b>{pdfgen.amount_in_words(paid_r) if PDF_OK else ''}</b></p>
+                    <p>Received by: ______________________ &nbsp;&nbsp;&nbsp; Signature: ______________________</p>
+                    <p style="color:#5a6b7d;font-size:.85rem">Thank you! Please keep this receipt for your record. • شکریہ! براہ کرم یہ رسید سنبھال کر رکھیں۔</p>
+                </div>""", unsafe_allow_html=True)
+                st.caption("🖨️ To print: use your browser's Print (Ctrl+P) — sidebar and buttons are hidden automatically.")
+                if PDF_OK:
+                    receipt_pdf = safe(lambda: pdfgen.fee_receipt_pdf(academy, rec, LOGO), "Receipt PDF could not be generated.")
+                    if receipt_pdf:
+                        st.download_button("⬇ Download Receipt (PDF)", receipt_pdf,
+                                           file_name=f"receipt_{rec['name'].replace(' ', '_')}_{rec['month']}.pdf",
+                                           mime="application/pdf", use_container_width=True)
+                else:
+                    st.warning("PDF generator unavailable (reportlab not installed). The printable view above still works with Ctrl+P.")
+    with tab4:
+        st.subheader("📲 Fee Reminders / فیس یاددہانی")
+        st.caption("Defaulters with WhatsApp numbers — send one by one, copy all messages, or export the list to Excel.")
         dc1, dc2 = st.columns(2)
         with dc1:
             month = st.selectbox("Month", db.recent_month_options(6), index=0, key="defmonth")
@@ -558,6 +665,15 @@ elif page.startswith("💰"):
             def_board = board_filter_selectbox("def_board_filter")
         defs = db.get_defaulters(month, session_type=SESSION, board_filter=def_board)
         st.markdown(f'<span class="chip chip-l">⚠️ {len(defs)} defaulter(s) for {month}</span>', unsafe_allow_html=True)
+        if defs:
+            all_msgs = []
+            for d in defs:
+                bal = d["due"] - d["paid"]
+                all_msgs.append(f"— {d['name']} ({d['class_name']}) • 📞 {d['phone']}\n"
+                                f"Assalam o Alaikum! This is a reminder from {academy}. Fee for {d['name']} ({d['class_name']}) for {month} is pending: Rs {bal:,.0f}. Please pay at your earliest convenience. Thank you!")
+            with st.expander("📋 Copy ALL reminder messages", expanded=False):
+                st.text_area("All messages (copy & paste)", "\n\n".join(all_msgs), height=180, key="copy_all_msgs")
+            excel_download(pd.DataFrame(defs), f"defaulters_{month}.xlsx", "⬇ Export Defaulters + WhatsApp Numbers (Excel)")
         for d in defs:
             balance = d["due"] - d["paid"]
             sess_icon = "🏫" if d.get("session_type") == "School" else "🌙"
@@ -578,8 +694,6 @@ elif page.startswith("💰"):
                 link = f"https://wa.me/{phone_clean}?text={urllib.parse.quote(msg_en)}"
                 st.link_button(f"📲 WhatsApp {d['name']}", link, use_container_width=True)
             st.markdown("<div style='height:6px'></div>", unsafe_allow_html=True)
-        if defs:
-            excel_download(pd.DataFrame(defs), f"defaulters_{month}.xlsx", "⬇ Export Defaulters to Excel")
 
 # RESULTS
 elif page.startswith("📝"):
@@ -692,9 +806,14 @@ elif page.startswith("📝"):
         if not all_students:
             st.info("No students match this mode/board filter yet.")
         else:
-            sel_stu = st.selectbox("Select Student", all_students,
-                                   format_func=lambda s: f"{s['name']} — {s['class_name']} {s['section']} ({s['session_type']} • {s.get('board','')})",
-                                   key="profile_student")
+            _by_id = {s["id"]: s for s in all_students}
+            _ids = [s["id"] for s in all_students]
+            _default_id = st.session_state.get("profile_student_id_sel")
+            _sel_id = st.selectbox("Select Student", _ids,
+                                   index=_ids.index(_default_id) if _default_id in _ids else 0,
+                                   format_func=lambda i: f"{_by_id[i]['name']} — {_by_id[i]['class_name']} {_by_id[i]['section']} ({_by_id[i]['session_type']} • {_by_id[i].get('board','')})",
+                                   key="profile_student_id_sel")
+            sel_stu = _by_id[_sel_id]
             pct_all, total_days, present_days = db.attendance_percent(sel_stu["id"])
             fee_status = db.student_fee_status(sel_stu["id"])
             stu_results = db.student_results(sel_stu["id"])
@@ -722,6 +841,154 @@ elif page.startswith("📝"):
                 excel_download(hist, f"profile_{sel_stu['name'].replace(' ', '_')}.xlsx", "⬇ Export Student Profile to Excel")
             else:
                 st.info("No test results for this student yet.")
+            st.markdown("---")
+            st.subheader("📋 Monthly Report Card / ماہانہ رپورٹ کارڈ")
+            rc_month = st.selectbox("Report Card Month", db.recent_month_options(6), index=0, key="rc_month")
+            card = db.student_report_card(sel_stu["id"], rc_month)
+            if card:
+                am = card["attendance_month"]; ao = card["attendance_overall"]; fs = card["fee_status"]
+                sess_rc = "🏫 School (Morning)" if sel_stu["session_type"] == "School" else "🌙 Academy (Evening)"
+                result_rows = ""
+                for r in card["results"]:
+                    result_rows += (f"<tr><td>{r['test_date']}</td><td>{r['subject']}</td><td>{r['test_name']}</td>"
+                                    f"<td>{r['obtained']:g} / {r['total']:g}</td><td>{r['percentage']:.1f}%</td>"
+                                    f"<td>{r['rank']} of {r['class_size']}</td><td>{db.grade_for_percentage(r['percentage'])}</td></tr>")
+                if not result_rows:
+                    result_rows = "<tr><td colspan='7'>No test results yet.</td></tr>"
+                avg_txt = f"{card['average_percentage']}%" if card["average_percentage"] is not None else "—"
+                st.markdown(f"""<div class="print-doc" style="max-width:760px">
+                    <h2>{academy}</h2>
+                    <h2 style="font-size:1.1rem">📋 REPORT CARD — {rc_month} / رپورٹ کارڈ</h2>
+                    <table>
+                        <tr><td class="lb">Student / طالب علم</td><td>{sel_stu['name']}</td><td class="lb">Father / والد</td><td>{sel_stu.get('father_name') or '-'}</td></tr>
+                        <tr><td class="lb">Class / کلاس</td><td>{sel_stu['class_name']} {sel_stu.get('section') or ''}</td><td class="lb">Session</td><td>{sess_rc}</td></tr>
+                        <tr><td class="lb">Board / بورڈ</td><td>{sel_stu.get('board') or '-'}</td><td class="lb">Phone</td><td>{sel_stu.get('phone') or '-'}</td></tr>
+                        <tr><td class="lb">Attendance (Month)</td><td>{am['pct']}% ({am['present']}/{am['total']} days)</td><td class="lb">Attendance (Overall)</td><td>{ao['pct']}% ({ao['present']}/{ao['total']} days)</td></tr>
+                    </table>
+                    <table>
+                        <tr><td class="lb">Date</td><td class="lb">Subject</td><td class="lb">Test</td><td class="lb">Marks</td><td class="lb">% Age</td><td class="lb">Rank</td><td class="lb">Grade</td></tr>
+                        {result_rows}
+                    </table>
+                    <p style="margin-top:8px">Average: <b>{avg_txt}</b> &nbsp;&nbsp; Overall Grade: <b>{card['grade']}</b></p>
+                    <table>
+                        <tr><td class="lb">Fee Month</td><td>{fs['month']}</td><td class="lb">Due</td><td>Rs {fs['due']:,.0f}</td><td class="lb">Paid</td><td>Rs {fs['paid']:,.0f}</td><td class="lb">Balance</td><td class="amt">Rs {fs['balance']:,.0f} ({fs['status']})</td></tr>
+                    </table>
+                    <p style="margin-top:14px">Class Teacher: ______________________ &nbsp;&nbsp;&nbsp; Principal: ______________________</p>
+                </div>""", unsafe_allow_html=True)
+                st.caption("🖨️ To print: use your browser's Print (Ctrl+P).")
+                if PDF_OK:
+                    card_pdf = safe(lambda: pdfgen.report_card_pdf(academy, card, LOGO), "Report card PDF could not be generated.")
+                    if card_pdf:
+                        st.download_button("⬇ Download Report Card (PDF)", card_pdf,
+                                           file_name=f"report_card_{sel_stu['name'].replace(' ', '_')}_{rc_month}.pdf",
+                                           mime="application/pdf", use_container_width=True)
+
+# TIMETABLE
+elif page.startswith("🗓️"):
+    st.title("🗓️ Timetable / ٹائم ٹیبل")
+    st.caption(f"Mode: {MODE_LABEL}")
+    ttab1, ttab2 = st.tabs(["📅 Weekly Grid", "➕ Add / Manage Periods"])
+    with ttab1:
+        gc1, gc2 = st.columns(2)
+        with gc1:
+            grid_classes = db.get_classes(session_type=SESSION)
+            grid_class = st.selectbox("Class", grid_classes if grid_classes else ["No classes"], key="tt_grid_class")
+        with gc2:
+            grid_section = st.text_input("Section (blank = all)", "", key="tt_grid_section")
+        entries = db.get_timetable(session_type=SESSION, class_name=grid_class, section=grid_section or None)
+        if entries:
+            grid = {}
+            for e in entries:
+                slot = f"{e['start_time']}–{e['end_time']}"
+                grid.setdefault(slot, {})[e["day"]] = f"{e['subject']}\n({e['teacher']})" if e["teacher"] else e["subject"]
+            gdf = pd.DataFrame.from_dict(grid, orient="index")
+            for d in db.DAYS:
+                if d not in gdf.columns:
+                    gdf[d] = ""
+            gdf = gdf[db.DAYS].fillna("")
+            gdf.index.name = "Time"
+            st.dataframe(gdf, use_container_width=True)
+            st.caption("Weekly timetable grid. Add or remove periods in the next tab.")
+            excel_download(gdf.reset_index(), f"timetable_{grid_class}.xlsx", "⬇ Export Timetable to Excel")
+        else:
+            st.info("No timetable entries for this class yet. Add periods in the next tab.")
+    with ttab2:
+        with st.form("timetable_form"):
+            tf1, tf2 = st.columns(2)
+            with tf1:
+                tt_sess = st.selectbox("Session / سیشن", list(db.SESSION_TYPES),
+                                       index=list(db.SESSION_TYPES).index(SESSION) if SESSION in db.SESSION_TYPES else 0,
+                                       format_func=lambda x: "🏫 School (Morning)" if x == "School" else "🌙 Academy (Evening)", key="tt_sess")
+                tt_class = class_selectbox("Class", "Class 9", key="tt_class")
+                tt_section = st.text_input("Section (A/B/C)", "A", key="tt_section")
+                tt_day = st.selectbox("Day / دن", db.DAYS, key="tt_day")
+            with tf2:
+                from datetime import time as _time
+                tt_start = st.time_input("Start Time", value=_time(16, 0), key="tt_start")
+                tt_end = st.time_input("End Time", value=_time(16, 45), key="tt_end")
+                tt_subject = st.text_input("Subject *", key="tt_subject", placeholder="e.g. Mathematics")
+                tt_teacher = st.text_input("Teacher", key="tt_teacher", placeholder="e.g. Sir Ahmed")
+            if st.form_submit_button("➕ Add Period", use_container_width=True):
+                new_id = safe(lambda: db.add_timetable_entry(tt_sess, tt_class, tt_section, tt_day,
+                                                             tt_start.strftime("%H:%M"), tt_end.strftime("%H:%M"),
+                                                             tt_subject, tt_teacher))
+                if new_id:
+                    st.success("Period added!")
+                    st.rerun()
+        st.subheader("All Periods")
+        all_entries = db.get_timetable(session_type=SESSION)
+        if all_entries:
+            edf = pd.DataFrame(all_entries)[["id", "session_type", "class_name", "section", "day", "start_time", "end_time", "subject", "teacher"]]
+            st.dataframe(edf, use_container_width=True, hide_index=True)
+            del_tt = st.selectbox("Delete a period", [None] + [e["id"] for e in all_entries],
+                                  format_func=lambda x: "— select —" if x is None else f"{x}: {[e['day'] for e in all_entries if e['id']==x][0]} {[e['start_time'] for e in all_entries if e['id']==x][0]} — {[e['subject'] for e in all_entries if e['id']==x][0]} ({[e['class_name'] for e in all_entries if e['id']==x][0]})",
+                                  key="tt_delete")
+            if del_tt and st.button("🗑 Delete Selected Period", type="secondary"):
+                safe(lambda: db.delete_timetable_entry(del_tt))
+                st.success("Period deleted.")
+                st.rerun()
+        else:
+            st.info("No periods yet.")
+
+# NOTICES
+elif page.startswith("📢"):
+    st.title("📢 Notices / نوٹس")
+    st.caption(f"Mode: {MODE_LABEL} • Notices appear on the Dashboard notice board.")
+    ntab1, ntab2 = st.tabs(["📌 Notice Board", "➕ Post Notice"])
+    with ntab1:
+        notices = db.get_notices(session_type=SESSION)
+        if notices:
+            for n in notices:
+                aud_icon = {"All": "🌐 All", "School": "🏫 School", "Academy": "🌙 Academy"}.get(n["audience"], n["audience"])
+                st.markdown(f"""<div class="notice-card">
+                    <div class="nt">📌 {n['title']}</div>
+                    <div class="nm2">{aud_icon} • {n['notice_date']}</div>
+                    <div class="nb">{n['body']}</div>
+                </div>""", unsafe_allow_html=True)
+            del_n = st.selectbox("Delete a notice", [None] + [n["id"] for n in notices],
+                                 format_func=lambda x: "— select —" if x is None else f"{x}: {[n['title'] for n in notices if n['id']==x][0]}",
+                                 key="notice_delete")
+            if del_n and st.button("🗑 Delete Selected Notice", type="secondary"):
+                safe(lambda: db.delete_notice(del_n))
+                st.success("Notice deleted.")
+                st.rerun()
+        else:
+            st.info("No notices yet. Post the first one in the next tab.")
+    with ntab2:
+        with st.form("notice_form"):
+            n_title = st.text_input("Title *", placeholder="e.g. Monthly Test Schedule")
+            n_body = st.text_area("Notice Text / تفصیل", height=120, placeholder="Write the announcement…")
+            nc1, nc2 = st.columns(2)
+            with nc1:
+                n_aud = st.selectbox("Audience / سامعین", list(db.NOTICE_AUDIENCES),
+                                     format_func=lambda x: {"All": "🌐 All (School + Academy)", "School": "🏫 School only", "Academy": "🌙 Academy only"}[x])
+            with nc2:
+                n_date = st.date_input("Date", today)
+            if st.form_submit_button("📢 Post Notice", use_container_width=True):
+                new_nid = safe(lambda: db.add_notice(n_title, n_body, n_aud, n_date.isoformat()))
+                if new_nid:
+                    st.success("Notice posted! It now shows on the Dashboard.")
+                    st.rerun()
 
 # REPORTS
 elif page.startswith("📄"):
@@ -748,6 +1015,39 @@ elif page.startswith("📄"):
     rc3.metric("Pending", f"Rs {s['month_pending']:,.0f}")
     if s["month_due"]:
         st.progress(min(s["month_collected"] / s["month_due"], 1.0))
+    st.markdown("---")
+    st.subheader("🏫 Class-wise Student List / کلاس کی فہرست")
+    st.caption("Student list for one class with board, fee status and attendance % — export as PDF or Excel.")
+    cl1, cl2, cl3 = st.columns(3)
+    with cl1:
+        rep_classes = db.get_classes(session_type=SESSION)
+        rep_class = st.selectbox("Class", rep_classes if rep_classes else ["No classes"], key="rep_class")
+    with cl2:
+        rep_board = board_filter_selectbox("rep_board_filter")
+    with cl3:
+        rep_month = st.selectbox("Month", db.recent_month_options(6), index=0, key="rep_class_month")
+    class_rows = db.class_student_list(rep_class, session_type=SESSION, board_filter=rep_board, month=rep_month)
+    if class_rows:
+        cldf = pd.DataFrame(class_rows)
+        show = cldf[["name", "father_name", "board", "phone", "monthly_fee", "fee_status", "fee_balance", "attendance_pct"]].copy()
+        show.columns = ["Student Name", "Father Name", "Board", "Phone / WhatsApp", "Monthly Fee (Rs)", "Fee Status", "Balance (Rs)", "Attendance %"]
+        st.dataframe(show, use_container_width=True, hide_index=True,
+                     column_config={
+                         "Monthly Fee (Rs)": st.column_config.NumberColumn(format="Rs %,.0f"),
+                         "Balance (Rs)": st.column_config.NumberColumn(format="Rs %,.0f"),
+                         "Attendance %": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%.1f%%"),
+                     })
+        st.write(f"**{len(class_rows)} student(s)** • Total pending balance: **Rs {sum(float(r['fee_balance']) for r in class_rows):,.0f}**")
+        excel_download(show, f"class_list_{rep_class}_{rep_month}.xlsx", "⬇ Export Class List to Excel")
+        if PDF_OK:
+            sess_lbl = {"Academy": "(Academy)", "School": "(School)", None: ""}[SESSION]
+            class_pdf = safe(lambda: pdfgen.class_list_pdf(academy, class_rows, rep_class, rep_month, sess_lbl, LOGO),
+                             "Class list PDF could not be generated.")
+            if class_pdf:
+                st.download_button("⬇ Download Class List (PDF)", class_pdf,
+                                   file_name=f"class_list_{rep_class}_{rep_month}.pdf", mime="application/pdf", use_container_width=True)
+    else:
+        st.info("No active students in this class/filter.")
 
 # BACKUP
 elif page.startswith("💾"):

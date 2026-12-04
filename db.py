@@ -114,14 +114,67 @@ def init_db():
         UNIQUE(test_id, student_id),
         FOREIGN KEY(test_id) REFERENCES tests(id),
         FOREIGN KEY(student_id) REFERENCES students(id))""")
+    # --- Level-up tables (migration-safe: created only if missing) ---
+    c.execute("""CREATE TABLE IF NOT EXISTS timetable (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_type TEXT DEFAULT 'Academy', class_name TEXT, section TEXT DEFAULT '',
+        day TEXT, start_time TEXT, end_time TEXT, subject TEXT, teacher TEXT,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
+    c.execute("""CREATE TABLE IF NOT EXISTS notices (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL, body TEXT, audience TEXT DEFAULT 'All',
+        notice_date TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
     c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('academy_name','Raza Science Academy')")
     c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('admin_password',?)", (hash_pw("admin123"),))
     conn.commit()
     n = c.execute("SELECT COUNT(*) FROM students").fetchone()[0]
     if n == 0:
         seed_data(conn)
+    _seed_levelup_data(conn)
     _daily_auto_backup(conn)
     conn.close()
+
+def _seed_levelup_data(conn):
+    """Small fictional seed for timetable + notices; only fills empty tables (safe on existing DBs)."""
+    c = conn.cursor()
+    if c.execute("SELECT COUNT(*) FROM timetable").fetchone()[0] == 0:
+        # Academy Class 9 (evening) — Mon/Wed/Fri sample periods
+        academy_periods = [
+            ("Monday", "16:00", "16:45", "Mathematics", "Sir Ahmed"),
+            ("Monday", "16:45", "17:30", "Physics", "Sir Bilal"),
+            ("Monday", "17:30", "18:15", "English", "Miss Fatima"),
+            ("Wednesday", "16:00", "16:45", "Chemistry", "Sir Usman"),
+            ("Wednesday", "16:45", "17:30", "Mathematics", "Sir Ahmed"),
+            ("Wednesday", "17:30", "18:15", "Biology", "Miss Ayesha"),
+            ("Friday", "16:00", "16:45", "Mathematics", "Sir Ahmed"),
+            ("Friday", "16:45", "17:30", "Computer Science", "Sir Touseef"),
+            ("Friday", "17:30", "18:15", "Urdu", "Miss Sadia"),
+        ]
+        for day, st_, et, subj, teacher in academy_periods:
+            c.execute("INSERT INTO timetable(session_type,class_name,section,day,start_time,end_time,subject,teacher) VALUES('Academy','Class 9','A',?,?,?,?,?)",
+                      (day, st_, et, subj, teacher))
+        # School Class 6 (morning) — Tue/Thu sample periods
+        school_periods = [
+            ("Tuesday", "08:00", "08:40", "Mathematics", "Miss Hira"),
+            ("Tuesday", "08:40", "09:20", "English", "Sir Daniyal"),
+            ("Tuesday", "09:20", "10:00", "Science", "Miss Maham"),
+            ("Thursday", "08:00", "08:40", "Urdu", "Miss Sadia"),
+            ("Thursday", "08:40", "09:20", "Mathematics", "Miss Hira"),
+            ("Thursday", "09:20", "10:00", "Computer Science", "Sir Touseef"),
+        ]
+        for day, st_, et, subj, teacher in school_periods:
+            c.execute("INSERT INTO timetable(session_type,class_name,section,day,start_time,end_time,subject,teacher) VALUES('School','Class 6','A',?,?,?,?,?)",
+                      (day, st_, et, subj, teacher))
+    if c.execute("SELECT COUNT(*) FROM notices").fetchone()[0] == 0:
+        today_iso = date.today().isoformat()
+        sample_notices = [
+            ("Monthly Test Schedule", "Monthly tests for all classes will be held next week. Students must bring their own stationery. Result sheets will be issued after checking.", "All"),
+            ("Fee Submission Reminder", "Parents are requested to submit this month's fee before the 10th. Late fee will apply after the due date. Thank you for your cooperation.", "All"),
+            ("Evening Classes Timing", "Academy (evening) classes will start 15 minutes early from Monday. Please ensure students reach on time.", "Academy"),
+        ]
+        for title, body, audience in sample_notices:
+            c.execute("INSERT INTO notices(title,body,audience,notice_date) VALUES(?,?,?,?)", (title, body, audience, today_iso))
+    conn.commit()
 
 # ---------- Fictional demo seed (NO real student names — safe to publish) ----------
 def seed_data(conn):
@@ -670,7 +723,7 @@ def create_backup_zip():
     conn.backup(snap)
     snap.close()
     csvs = {}
-    for table in ("students", "attendance", "fees", "tests", "marks"):
+    for table in ("students", "attendance", "fees", "tests", "marks", "timetable", "notices"):
         csvs[table] = _table_rows_as_csv(conn, table)
     conn.close()
     buf = io.BytesIO()
@@ -744,4 +797,152 @@ def export_all_tables():
         rows = conn.execute(f"SELECT * FROM {table}").fetchall()
         out[table] = [dict(r) for r in rows]
     conn.close()
+    return out
+
+# ---------- Level-up: Timetable ----------
+DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+
+def add_timetable_entry(session_type, class_name, section, day, start_time, end_time, subject, teacher):
+    if session_type not in SESSION_TYPES:
+        raise ValueError("Session type must be Academy or School.")
+    if day not in DAYS:
+        raise ValueError("Day must be Monday–Saturday.")
+    if not (subject or "").strip():
+        raise ValueError("Subject is required.")
+    if not (class_name or "").strip():
+        raise ValueError("Class is required.")
+    if start_time and end_time and str(end_time) <= str(start_time):
+        raise ValueError("End time must be after start time.")
+    conn = get_conn()
+    cur = conn.execute("INSERT INTO timetable(session_type,class_name,section,day,start_time,end_time,subject,teacher) VALUES(?,?,?,?,?,?,?,?)",
+                       (session_type, class_name.strip(), (section or "").strip(), day, start_time, end_time, subject.strip(), (teacher or "").strip()))
+    conn.commit(); tid = cur.lastrowid; conn.close(); return tid
+
+def get_timetable(session_type=None, class_name=None, section=None):
+    conn = get_conn()
+    q = "SELECT * FROM timetable WHERE 1=1"; args = []
+    frag, fargs = _sess_filter(session_type); q += frag; args += fargs
+    if class_name:
+        q += " AND class_name=?"; args.append(class_name)
+    if section:
+        q += " AND section=?"; args.append(section)
+    rows = conn.execute(q, args).fetchall(); conn.close()
+    out = [dict(r) for r in rows]
+    out.sort(key=lambda r: (DAYS.index(r["day"]) if r["day"] in DAYS else 99, r["start_time"] or ""))
+    return out
+
+def delete_timetable_entry(entry_id):
+    conn = get_conn()
+    conn.execute("DELETE FROM timetable WHERE id=?", (entry_id,))
+    conn.commit(); conn.close()
+
+# ---------- Level-up: Notices ----------
+NOTICE_AUDIENCES = ("All", "School", "Academy")
+
+def add_notice(title, body, audience="All", notice_date=None):
+    if not (title or "").strip():
+        raise ValueError("Notice title is required.")
+    if audience not in NOTICE_AUDIENCES:
+        raise ValueError("Audience must be All, School or Academy.")
+    conn = get_conn()
+    cur = conn.execute("INSERT INTO notices(title,body,audience,notice_date) VALUES(?,?,?,?)",
+                       (title.strip(), (body or "").strip(), audience, notice_date or date.today().isoformat()))
+    conn.commit(); nid = cur.lastrowid; conn.close(); return nid
+
+def get_notices(session_type=None, limit=None):
+    """session_type='Academy'/'School' → notices for All + that session. None → everything."""
+    conn = get_conn()
+    if session_type in SESSION_TYPES:
+        rows = conn.execute("SELECT * FROM notices WHERE audience IN ('All',?) ORDER BY notice_date DESC, id DESC", (session_type,)).fetchall()
+    else:
+        rows = conn.execute("SELECT * FROM notices ORDER BY notice_date DESC, id DESC").fetchall()
+    conn.close()
+    out = [dict(r) for r in rows]
+    return out[:limit] if limit else out
+
+def delete_notice(notice_id):
+    conn = get_conn()
+    conn.execute("DELETE FROM notices WHERE id=?", (notice_id,))
+    conn.commit(); conn.close()
+
+# ---------- Level-up: Low-attendance alerts ----------
+def low_attendance_students(month, threshold=75.0, session_type=None, min_days=1):
+    """Active students whose attendance % in `month` is below `threshold` (with >= min_days recorded days)."""
+    students = get_students(status_filter="active", session_type=session_type)
+    out = []
+    for s in students:
+        pct, total, present = attendance_percent(s["id"], month)
+        if total >= min_days and pct < threshold:
+            out.append({"id": s["id"], "name": s["name"], "class_name": s["class_name"],
+                        "section": s["section"], "session_type": s["session_type"], "board": s.get("board", ""),
+                        "phone": s.get("phone", ""), "pct": pct, "present": present, "total_days": total})
+    out.sort(key=lambda r: (r["pct"], r["name"]))
+    return out
+
+# ---------- Level-up: Fee receipts / report card / class list data ----------
+def get_fee_record(fee_id):
+    """One fee row joined with student info (for receipts)."""
+    conn = get_conn()
+    r = conn.execute("""SELECT f.*, s.name, s.father_name, s.class_name, s.section, s.session_type, s.board, s.phone
+        FROM fees f JOIN students s ON f.student_id=s.id WHERE f.id=?""", (fee_id,)).fetchone()
+    conn.close()
+    return dict(r) if r else None
+
+def student_fee_history(student_id):
+    conn = get_conn()
+    rows = conn.execute("SELECT * FROM fees WHERE student_id=? ORDER BY month DESC", (student_id,)).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+def grade_for_percentage(pct):
+    if pct >= 90: return "A+"
+    if pct >= 80: return "A"
+    if pct >= 70: return "B"
+    if pct >= 60: return "C"
+    if pct >= 50: return "D"
+    if pct >= PASS_PERCENT: return "E"
+    return "F"
+
+def student_report_card(student_id, month=None):
+    """Combined monthly report-card data: attendance (month + overall), test results, fee status."""
+    student = get_student(student_id)
+    if not student:
+        return None
+    month = month or date.today().strftime("%Y-%m")
+    pct_month, total_month, present_month = attendance_percent(student_id, month)
+    pct_all, total_all, present_all = attendance_percent(student_id)
+    results = student_results(student_id)
+    month_results = [r for r in results if (r["test_date"] or "")[:7] == month]
+    shown_results = month_results if month_results else results
+    avg_pct = round(sum(r["percentage"] for r in shown_results) / len(shown_results), 1) if shown_results else None
+    return {
+        "student": student,
+        "month": month,
+        "attendance_month": {"pct": pct_month, "present": present_month, "total": total_month},
+        "attendance_overall": {"pct": pct_all, "present": present_all, "total": total_all},
+        "results": shown_results,
+        "results_scope": "month" if month_results else "all",
+        "average_percentage": avg_pct,
+        "grade": grade_for_percentage(avg_pct) if avg_pct is not None else "—",
+        "fee_status": student_fee_status(student_id, month),
+        "fee_history": student_fee_history(student_id)[:6],
+    }
+
+def class_student_list(class_name, session_type=None, board_filter="All", month=None):
+    """Class-wise student list with fee status + attendance % for `month` (for PDF/Excel export)."""
+    month = month or date.today().strftime("%Y-%m")
+    students = get_students(class_filter=class_name, status_filter="active", session_type=session_type, board_filter=board_filter)
+    out = []
+    for s in students:
+        fs = student_fee_status(s["id"], month)
+        pct, total, present = attendance_percent(s["id"], month)
+        out.append({
+            "id": s["id"], "name": s["name"], "father_name": s.get("father_name", ""),
+            "class_name": s["class_name"], "section": s.get("section", ""),
+            "session_type": s["session_type"], "board": s.get("board", ""),
+            "phone": s.get("phone", ""), "monthly_fee": s.get("monthly_fee", 0),
+            "fee_due": fs["due"], "fee_paid": fs["paid"], "fee_balance": fs["balance"],
+            "fee_status": fs["status"], "attendance_pct": pct,
+            "present_days": present, "total_days": total,
+        })
     return out

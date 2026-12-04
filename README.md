@@ -12,12 +12,18 @@ Attendance + Fee Register for small academies — replaces paper registers.
 
 ## Features
 - **Login gate** (hashed password)
-- **Students:** add/edit/delete, search, filter by class
+- **Students:** add/edit/delete, search, filter by class + board, CSV bulk import
 - **Attendance:** mark daily per class, monthly register grid, per-student % report
 - **Fees:** monthly records, methods (Cash/Bank/Easypaisa/JazzCash), defaulter list, collection summary
-- **Dashboard:** totals, today's attendance %, collected vs pending
-- **Excel export:** students, attendance, fees, defaulters
-- **WhatsApp reminders:** ready-to-copy Urdu + English messages with wa.me links (no auto-sending)
+- **Fee receipts:** printable receipt view + PDF download per payment (with amount in words)
+- **Dashboard:** totals, today's attendance %, collected vs pending, charts, notice board, low-attendance alerts (<75%)
+- **Excel export:** students, attendance, fees, defaulters, class lists
+- **WhatsApp reminders:** ready-to-copy Urdu + English messages with wa.me links (no auto-sending), copy-all messages, defaulter Excel with WhatsApp numbers
+- **Global search:** find any student from the sidebar and jump straight to their profile
+- **Report cards:** per-student monthly report (attendance + test results + fee status) — printable view + PDF
+- **Timetable:** weekly grid per class (day, time, subject, teacher) with add/delete + Excel export
+- **Notices:** announcement board (All / School / Academy audience) shown on the Dashboard
+- **Class-wise lists:** per-class student list with board, fee status & attendance % — PDF + Excel
 - **Settings:** academy name, change password
 - **Demo data:** 60 fictional students (Academy Class 9 + 10, School Class 6/7/8) + 2 sample tests, seeded automatically on first run (delete `academy.db` to reset)
 
@@ -31,8 +37,20 @@ Attendance + Fee Register for small academies — replaces paper registers.
 ## Files
 - `app.py` — Streamlit UI
 - `db.py` — database layer (SQLite)
-- `test_db.py` — automated DB test
+- `pdfgen.py` — PDF generators (fee receipts, report cards, class lists; needs `reportlab`)
+- `test_db.py`, `test_upgrades.py`, `test_levelup.py` — automated tests
 - `requirements.txt`, `run_app.bat`, `run_app.sh`
+
+## Level-Up Features (Receipts, Report Cards, Timetable, Notices)
+- **Fees → 🧾 Receipts:** pick any recorded payment → printable receipt (academy name + logo, receipt no., amount in words) + one-tap PDF download.
+- **Results → Student Profile:** monthly **report card** combining attendance %, test results (with grades A+–F) and fee status — printable view + PDF.
+- **🗓️ Timetable page:** weekly grid (Mon–Sat) per class/section; add periods with day, start/end time, subject, teacher; validation rejects bad days/times.
+- **📢 Notices page:** post announcements for All / School / Academy; latest 5 show on the Dashboard notice board.
+- **Dashboard alerts:** students below **75% attendance** this month are listed automatically (with Excel export).
+- **Fees → 📲 Reminders:** defaulters with WhatsApp numbers, one-tap wa.me links, "copy ALL messages" box, Excel export.
+- **Sidebar search:** type a name/phone anywhere → open that student's profile directly.
+- **Reports → Class-wise Student List:** per-class list with board, fee status, balance and attendance % — PDF + Excel.
+- New tables (`timetable`, `notices`) are created migration-safely; backup ZIPs now include their CSVs too. PDFs are English-only (Urdu labels stay in the on-screen UI).
 
 ## School + Academy Combined Mode
 - One app serves both: **🏫 School (Morning)** and **🌙 Academy (Evening)**. Use the Mode switcher in the sidebar.
