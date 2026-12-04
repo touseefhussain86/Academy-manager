@@ -86,12 +86,15 @@ def init_db():
         name TEXT NOT NULL, father_name TEXT, class_name TEXT, section TEXT,
         phone TEXT, monthly_fee REAL DEFAULT 0, admission_date TEXT,
         status TEXT DEFAULT 'active', created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-        session_type TEXT DEFAULT 'Academy', board TEXT DEFAULT 'Punjab Board')""")
-    # migration-safe: add session_type / board if an older DB lacks them
+        session_type TEXT DEFAULT 'Academy', board TEXT DEFAULT 'Punjab Board',
+        roll_no TEXT DEFAULT '')""")
+    # migration-safe: add session_type / board / roll_no if an older DB lacks them
     if "session_type" not in _table_columns(conn, "students"):
         c.execute("ALTER TABLE students ADD COLUMN session_type TEXT DEFAULT 'Academy'")
     if "board" not in _table_columns(conn, "students"):
         c.execute("ALTER TABLE students ADD COLUMN board TEXT DEFAULT 'Punjab Board'")
+    if "roll_no" not in _table_columns(conn, "students"):
+        c.execute("ALTER TABLE students ADD COLUMN roll_no TEXT DEFAULT ''")
     c.execute("""CREATE TABLE IF NOT EXISTS attendance (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         student_id INTEGER, att_date TEXT, status TEXT,
@@ -130,6 +133,7 @@ def init_db():
     n = c.execute("SELECT COUNT(*) FROM students").fetchone()[0]
     if n == 0:
         seed_data(conn)
+    assign_missing_roll_numbers(conn)
     _seed_levelup_data(conn)
     _daily_auto_backup(conn)
     conn.close()
@@ -322,25 +326,63 @@ def _sess_filter(session_type, alias=""):
         return f" AND {col}=?", [session_type]
     return "", []
 
+# ---------- Roll numbers (register order) ----------
+def _next_roll_number(conn, session_type, class_name, section):
+    """Next free roll number within one (session, class, section) group."""
+    rows = conn.execute(
+        "SELECT roll_no FROM students WHERE session_type=? AND class_name=? AND COALESCE(section,'')=?",
+        (session_type, class_name, section or "")).fetchall()
+    nums = [int(str(r[0]).strip()) for r in rows if str(r[0] or "").strip().isdigit()]
+    return (max(nums) + 1) if nums else 1
+
+def assign_missing_roll_numbers(conn=None):
+    """Give every student without a roll number the next number in their class group (1, 2, 3…).
+    Safe to run on existing databases — students who already have a roll number are untouched."""
+    own = conn is None
+    if own:
+        conn = get_conn()
+    rows = conn.execute(
+        "SELECT id, session_type, class_name, section FROM students "
+        "WHERE roll_no IS NULL OR TRIM(roll_no)='' ORDER BY session_type, class_name, section, id").fetchall()
+    for r in rows:
+        n = _next_roll_number(conn, r["session_type"], r["class_name"], r["section"] or "")
+        conn.execute("UPDATE students SET roll_no=? WHERE id=?", (str(n), r["id"]))
+    conn.commit()
+    if own:
+        conn.close()
+
+def sort_students_by_roll(students):
+    """Register order: numeric roll numbers first (1, 2, 3…), then by name."""
+    def key(s):
+        roll = str(s.get("roll_no") or "").strip()
+        return (0, int(roll), s.get("name", "")) if roll.isdigit() else (1, 0, s.get("name", ""))
+    return sorted(students, key=key)
+
 # ---------- Students ----------
-def add_student(name, father, cls, sec, phone, fee, adm, status="active", session_type="Academy", board="Punjab Board"):
+def add_student(name, father, cls, sec, phone, fee, adm, status="active", session_type="Academy", board="Punjab Board", roll_no=""):
     if session_type not in SESSION_TYPES:
         session_type = "Academy"
     if board not in BOARDS:
         board = "Punjab Board"
     conn = get_conn()
-    cur = conn.execute("INSERT INTO students(name,father_name,class_name,section,phone,monthly_fee,admission_date,status,session_type,board) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                       (name, father, cls, sec, phone, fee, adm, status, session_type, board))
+    roll = str(roll_no or "").strip()
+    if not roll:
+        roll = str(_next_roll_number(conn, session_type, cls, sec or ""))
+    cur = conn.execute("INSERT INTO students(name,father_name,class_name,section,phone,monthly_fee,admission_date,status,session_type,board,roll_no) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                       (name, father, cls, sec, phone, fee, adm, status, session_type, board, roll))
     conn.commit(); sid = cur.lastrowid; conn.close(); return sid
 
-def update_student(sid, name, father, cls, sec, phone, fee, adm, status, session_type="Academy", board="Punjab Board"):
+def update_student(sid, name, father, cls, sec, phone, fee, adm, status, session_type="Academy", board="Punjab Board", roll_no=None):
     if session_type not in SESSION_TYPES:
         session_type = "Academy"
     if board not in BOARDS:
         board = "Punjab Board"
     conn = get_conn()
-    conn.execute("UPDATE students SET name=?,father_name=?,class_name=?,section=?,phone=?,monthly_fee=?,admission_date=?,status=?,session_type=?,board=? WHERE id=?",
-                 (name, father, cls, sec, phone, fee, adm, status, session_type, board, sid))
+    if roll_no is None:  # keep the existing roll number
+        cur = conn.execute("SELECT roll_no FROM students WHERE id=?", (sid,)).fetchone()
+        roll_no = cur[0] if cur else ""
+    conn.execute("UPDATE students SET name=?,father_name=?,class_name=?,section=?,phone=?,monthly_fee=?,admission_date=?,status=?,session_type=?,board=?,roll_no=? WHERE id=?",
+                 (name, father, cls, sec, phone, fee, adm, status, session_type, board, str(roll_no or "").strip(), sid))
     conn.commit(); conn.close()
 
 def delete_student(sid):
@@ -415,22 +457,88 @@ def import_students_csv(file_bytes):
         board = next((b for b in BOARDS if b.lower() == board_raw.lower()), "Punjab Board") if board_raw else "Punjab Board"
         if board_raw and board_raw.lower() not in [b.lower() for b in BOARDS]:
             skipped += 1; errors.append(f"Row {lineno}: board must be Punjab Board, Federal Board or Other — skipped."); continue
-        conn.execute("INSERT INTO students(name,father_name,class_name,section,phone,monthly_fee,admission_date,status,session_type,board) VALUES(?,?,?,?,?,?,?, 'active', ?, ?)",
-                     (name, row.get("father_name", ""), row.get("class_name", ""), row.get("section", ""), phone, fee, today_iso, sess, board))
+        conn.execute("INSERT INTO students(name,father_name,class_name,section,phone,monthly_fee,admission_date,status,session_type,board,roll_no) VALUES(?,?,?,?,?,?,?, 'active', ?, ?, ?)",
+                     (name, row.get("father_name", ""), row.get("class_name", ""), row.get("section", ""), phone, fee, today_iso, sess, board, row.get("roll_no", "")))
         added += 1
-    conn.commit(); conn.close()
+    assign_missing_roll_numbers(conn)  # auto-number anyone imported without a roll_no
+    conn.close()
     return added, skipped, errors
 
 # ---------- Attendance ----------
 def mark_attendance(student_id, att_date, status):
     conn = get_conn(); conn.execute("INSERT OR REPLACE INTO attendance(student_id,att_date,status) VALUES(?,?,?)", (student_id, att_date, status)); conn.commit(); conn.close()
 
+# ---------- Register-style marking (P ✓ / A ✗ / L tick boxes, one per student) ----------
+REGISTER_STATUSES = ("Present", "Absent", "Leave")
+_REGISTER_KEYS = ("present", "absent", "leave")
+
+def register_row_status(present, absent, leave):
+    """One register row -> status. Exactly one tick = that status; no tick = None (unmarked);
+    more than one tick = 'MULTI' (invalid — the UI prevents this, save_register skips it)."""
+    ticks = [s for s, v in zip(REGISTER_STATUSES, (present, absent, leave)) if v]
+    if len(ticks) == 1:
+        return ticks[0]
+    if len(ticks) == 0:
+        return None
+    return "MULTI"
+
+def enforce_single_status(prev_rows, new_rows):
+    """Radio-button behaviour for the register grid: a student can have only ONE ticked box.
+    Rows are dicts with student_id + present/absent/leave booleans. When a row ends up with
+    2+ ticks, keep the box that changed since prev_rows (the teacher's latest tap) and clear
+    the others; if that is ambiguous, a deliberate Absent/Leave mark wins over Present.
+    Returns a new list of row dicts (inputs are not mutated)."""
+    prev_by_id = {r["student_id"]: r for r in prev_rows}
+    out = []
+    for r in new_rows:
+        row = dict(r)
+        ticks = [k for k in _REGISTER_KEYS if row.get(k)]
+        if len(ticks) > 1:
+            prev = prev_by_id.get(row["student_id"], {})
+            changed = [k for k in ticks if not prev.get(k)]
+            if len(changed) == 1:
+                keep = changed[0]
+            else:
+                keep = next(k for k in ("absent", "leave", "present") if k in ticks)
+            for k in _REGISTER_KEYS:
+                row[k] = (k == keep)
+        out.append(row)
+    return out
+
+def register_counts(rows):
+    """Live register totals: {'Present': n, 'Absent': n, 'Leave': n, 'Unmarked': n}."""
+    counts = {"Present": 0, "Absent": 0, "Leave": 0, "Unmarked": 0}
+    for r in rows:
+        st = register_row_status(r.get("present"), r.get("absent"), r.get("leave"))
+        counts[st if st in counts else "Unmarked"] += 1
+    return counts
+
+def save_register(att_date, rows):
+    """Save one day's register. Rows with exactly one tick are written (INSERT OR REPLACE, so
+    re-saving the same day corrects earlier marks). Rows with no tick are left unmarked; rows
+    with multiple ticks are skipped. Returns (saved, skipped_unmarked, skipped_multi)."""
+    saved = unmarked = multi = 0
+    conn = get_conn()
+    for r in rows:
+        st = register_row_status(r.get("present"), r.get("absent"), r.get("leave"))
+        if st is None:
+            unmarked += 1
+            continue
+        if st == "MULTI":
+            multi += 1
+            continue
+        conn.execute("INSERT OR REPLACE INTO attendance(student_id,att_date,status) VALUES(?,?,?)",
+                     (r["student_id"], att_date, st))
+        saved += 1
+    conn.commit(); conn.close()
+    return saved, unmarked, multi
+
 def get_attendance(att_date=None, month=None, session_type=None, board_filter="All"):
     conn = get_conn()
     frag, args = _sess_filter(session_type, alias="s.")
     if board_filter in BOARDS:
         frag += " AND s.board=?"; args = args + [board_filter]
-    base = "SELECT a.*, s.name, s.class_name, s.section, s.session_type, s.board FROM attendance a JOIN students s ON a.student_id=s.id"
+    base = "SELECT a.*, s.name, s.class_name, s.section, s.session_type, s.board, s.roll_no FROM attendance a JOIN students s ON a.student_id=s.id"
     if att_date:
         rows = conn.execute(f"{base} WHERE a.att_date=?{frag} ORDER BY s.session_type,s.class_name,s.name", [att_date] + args).fetchall()
     elif month:

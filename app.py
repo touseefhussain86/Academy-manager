@@ -80,6 +80,8 @@ div[data-testid="stDataFrame"]{border-radius:12px;overflow:hidden}
 .result-sheet tr:nth-child(even) td{background:#eaf5ec}
 .result-sheet tr.top3 td{background:#fff7d6 !important;font-weight:700}
 .result-title{background:#14532d;color:#fff !important;text-align:center;padding:10px;font-weight:800;font-size:1.05rem;border-radius:10px 10px 0 0}
+/* Attendance register header (paper-register style) */
+.reg-title{background:#0e9a8b;color:#fff !important;text-align:center;padding:10px;font-weight:800;font-size:1.05rem;border-radius:10px 10px 0 0;margin-bottom:6px}
 @media print{section[data-testid="stSidebar"],header,.stButton,.stDownloadButton{display:none !important}}
 @media (max-width:640px){.login-banner h1{font-size:1.5rem}.kpi-card .val{font-size:1.3rem}}
 </style>""", unsafe_allow_html=True)
@@ -470,27 +472,75 @@ elif page.startswith("✅"):
     st.caption(f"Mode: {MODE_LABEL}")
     tab1, tab2, tab3 = st.tabs(["Mark Today", "Monthly Register", "Student % Report"])
     with tab1:
-        ac1, ac2 = st.columns(2)
+        ac1, ac2, ac3 = st.columns(3)
         with ac1:
             att_date = st.date_input("Date", today)
         with ac2:
             classes = db.get_classes(session_type=SESSION)
             sel_class = st.selectbox("Class", classes if classes else ["No classes"])
-        students = db.get_students(class_filter=sel_class, status_filter="active", session_type=SESSION)
+        with ac3:
+            mark_board = board_filter_selectbox("mark_board_filter")
+        students = db.get_students(class_filter=sel_class, status_filter="active", session_type=SESSION, board_filter=mark_board)
+        students = db.sort_students_by_roll(students)
         existing = {a["student_id"]: a["status"] for a in db.get_attendance(att_date=att_date.isoformat(), session_type=SESSION)}
         if students:
-            st.caption("Select status for each student — summary updates live. Then tap Save.")
-            choices = {}
-            for srow in students:
-                choices[srow["id"]] = st.selectbox(
-                    f"{srow['name']} ({srow['section']})", ["Present", "Absent", "Leave"],
-                    index=["Present", "Absent", "Leave"].index(existing.get(srow["id"], "Present")),
-                    key=f"att_{att_date.isoformat()}_{srow['id']}",
-                )
-            live_counts = {"Present": 0, "Absent": 0, "Leave": 0}
-            for v in choices.values():
-                live_counts[v] += 1
-            total_sel = max(len(choices), 1)
+            st.markdown(f'<div class="reg-title">📒 Class Register — {sel_class} • {att_date.strftime("%d %b %Y")}</div>', unsafe_allow_html=True)
+            st.caption("Tick ONE box per student — P ✓ Present, A ✗ Absent, L Leave (just like a paper register). Ticking another box moves the tick. Summary updates live — then tap Save.")
+            # Register state lives in session_state so "Mark all Present" + one-tick-per-row work.
+            reg_ctx = f"{att_date.isoformat()}|{sel_class}|{mark_board}|{SESSION}"
+            student_ids = [s["id"] for s in students]
+            if (st.session_state.get("reg_ctx") != reg_ctx
+                    or [r["student_id"] for r in st.session_state.get("reg_rows", [])] != student_ids):
+                st.session_state["reg_ctx"] = reg_ctx
+                st.session_state["reg_ver"] = 0
+                st.session_state["reg_rows"] = [
+                    {"student_id": s["id"], "roll_no": s.get("roll_no") or "", "name": s["name"],
+                     "section": s.get("section", ""),
+                     "present": existing.get(s["id"], "Present") == "Present",
+                     "absent": existing.get(s["id"]) == "Absent",
+                     "leave": existing.get(s["id"]) == "Leave"}
+                    for s in students]
+            rb1, rb2, _rb3 = st.columns([1, 1, 2])
+            with rb1:
+                if st.button("✅ Mark all Present", use_container_width=True):
+                    for r in st.session_state["reg_rows"]:
+                        r.update(present=True, absent=False, leave=False)
+                    st.session_state["reg_ver"] += 1
+                    st.rerun()
+            with rb2:
+                if st.button("🧹 Clear all", use_container_width=True):
+                    for r in st.session_state["reg_rows"]:
+                        r.update(present=False, absent=False, leave=False)
+                    st.session_state["reg_ver"] += 1
+                    st.rerun()
+            reg_df = pd.DataFrame(st.session_state["reg_rows"]).rename(
+                columns={"roll_no": "Roll No", "name": "Name", "section": "Section",
+                         "present": "P ✓", "absent": "A ✗", "leave": "L"})
+            edited = st.data_editor(
+                reg_df[["Roll No", "Name", "Section", "P ✓", "A ✗", "L"]],
+                key=f"reg_editor_{reg_ctx}_{st.session_state['reg_ver']}",
+                hide_index=True, use_container_width=True, num_rows="fixed",
+                disabled=["Roll No", "Name", "Section"],
+                column_config={
+                    "Roll No": st.column_config.TextColumn("Roll No", width="small"),
+                    "Name": st.column_config.TextColumn("Name", width="large"),
+                    "Section": st.column_config.TextColumn("Section", width="small"),
+                    "P ✓": st.column_config.CheckboxColumn("P ✓ Present", width="small"),
+                    "A ✗": st.column_config.CheckboxColumn("A ✗ Absent", width="small"),
+                    "L": st.column_config.CheckboxColumn("L Leave", width="small"),
+                })
+            new_rows = []
+            for i, r in enumerate(st.session_state["reg_rows"]):
+                er = edited.iloc[i]
+                new_rows.append({**r, "present": bool(er["P ✓"]), "absent": bool(er["A ✗"]), "leave": bool(er["L"])})
+            enforced = db.enforce_single_status(st.session_state["reg_rows"], new_rows)
+            if enforced != new_rows:
+                st.session_state["reg_rows"] = enforced
+                st.session_state["reg_ver"] += 1
+                st.rerun()
+            st.session_state["reg_rows"] = new_rows
+            live_counts = db.register_counts(new_rows)
+            total_sel = max(len(new_rows), 1)
             live_pct = round(live_counts["Present"] / total_sel * 100, 1)
             st.markdown(
                 f'<span class="chip chip-p">✅ Present: {live_counts["Present"]}</span>'
@@ -500,12 +550,15 @@ elif page.startswith("✅"):
                 unsafe_allow_html=True,
             )
             if st.button("💾 Save Attendance", use_container_width=True):
-                def _save():
-                    for sid, stt in choices.items():
-                        db.mark_attendance(sid, att_date.isoformat(), stt)
-                safe(_save, "Attendance could not be saved. Please try again.")
-                st.success("Attendance saved!")
-                st.rerun()
+                result = safe(lambda: db.save_register(att_date.isoformat(), new_rows),
+                              "Attendance could not be saved. Please try again.")
+                if result is not None:
+                    saved, unmarked, _multi = result
+                    msg = f"Attendance saved for {saved} student(s)!"
+                    if unmarked:
+                        msg += f" {unmarked} student(s) left unmarked (no box ticked)."
+                    st.success(msg)
+                    st.rerun()
         else:
             st.info("No active students in this class.")
         st.markdown("---")
