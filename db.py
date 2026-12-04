@@ -173,3 +173,107 @@ def dashboard_stats():
     return {"total_students":total,"today_pct":att_pct,"today_present":att_present,"today_total":att_total,
             "month_due":fee_row[0],"month_collected":fee_row[1],"month_pending":fee_row[0]-fee_row[1],
             "recent_fees":[dict(r) for r in recent_fees]}
+
+# --- Read-only helpers for charts / UI (added for UI upgrade; schema unchanged) ---
+
+def attendance_last_n_days(days=14):
+    """Return list of {date, pct, present, total} for the last N days (oldest first)."""
+    conn = get_conn()
+    today = date.today()
+    out = []
+    for d in range(days - 1, -1, -1):
+        dt = (today - timedelta(days=d)).isoformat()
+        rows = conn.execute(
+            "SELECT status, COUNT(*) FROM attendance WHERE att_date=? GROUP BY status", (dt,)
+        ).fetchall()
+        total = sum(r[1] for r in rows)
+        present = sum(r[1] for r in rows if r[0] == "Present")
+        pct = round(present / total * 100, 1) if total else 0
+        out.append({"date": dt, "pct": pct, "present": present, "total": total})
+    conn.close()
+    return out
+
+def fee_collection_last_n_months(months=6):
+    """Return list of {month, collected, pending, due} for last N months (oldest first)."""
+    conn = get_conn()
+    today = date.today()
+    out = []
+    # build month keys
+    y, m = today.year, today.month
+    keys = []
+    for _ in range(months):
+        keys.append(f"{y:04d}-{m:02d}")
+        m -= 1
+        if m == 0:
+            m = 12; y -= 1
+    keys.reverse()
+    for mk in keys:
+        row = conn.execute(
+            "SELECT COALESCE(SUM(amount_due),0), COALESCE(SUM(amount_paid),0) FROM fees WHERE month=?", (mk,)
+        ).fetchone()
+        due, collected = float(row[0] or 0), float(row[1] or 0)
+        out.append({"month": mk, "collected": collected, "pending": due - collected, "due": due})
+    conn.close()
+    return out
+
+def students_by_class():
+    """Return list of {class_name, count} for active students."""
+    conn = get_conn()
+    rows = conn.execute(
+        "SELECT class_name, COUNT(*) FROM students WHERE status='active' AND class_name IS NOT NULL "
+        "GROUP BY class_name ORDER BY class_name"
+    ).fetchall()
+    conn.close()
+    return [{"class_name": r[0], "count": r[1]} for r in rows]
+
+def class_attendance_percent(month):
+    """Return list of {class_name, pct, present, total} for a month (YYYY-MM)."""
+    conn = get_conn()
+    rows = conn.execute(
+        "SELECT s.class_name, a.status, COUNT(*) FROM attendance a "
+        "JOIN students s ON a.student_id=s.id WHERE substr(a.att_date,1,7)=? "
+        "GROUP BY s.class_name, a.status", (month,)
+    ).fetchall()
+    conn.close()
+    agg = {}
+    for cls, status, cnt in rows:
+        a = agg.setdefault(cls or "—", {"present": 0, "total": 0})
+        a["total"] += cnt
+        if status == "Present":
+            a["present"] += cnt
+    out = []
+    for cls in sorted(agg.keys()):
+        t, p = agg[cls]["total"], agg[cls]["present"]
+        out.append({"class_name": cls, "pct": round(p / t * 100, 1) if t else 0, "present": p, "total": t})
+    return out
+
+def attendance_counts_for_date(att_date, class_filter=None):
+    """Return {Present, Absent, Leave} counts for a date, optionally per class."""
+    conn = get_conn()
+    if class_filter:
+        rows = conn.execute(
+            "SELECT a.status, COUNT(*) FROM attendance a JOIN students s ON a.student_id=s.id "
+            "WHERE a.att_date=? AND s.class_name=? GROUP BY a.status", (att_date, class_filter)
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            "SELECT status, COUNT(*) FROM attendance WHERE att_date=? GROUP BY status", (att_date,)
+        ).fetchall()
+    conn.close()
+    counts = {"Present": 0, "Absent": 0, "Leave": 0}
+    for status, cnt in rows:
+        if status in counts:
+            counts[status] = cnt
+    return counts
+
+def recent_month_options(months=6):
+    """Return list of YYYY-MM strings, current month first."""
+    today = date.today()
+    y, m = today.year, today.month
+    out = []
+    for _ in range(months):
+        out.append(f"{y:04d}-{m:02d}")
+        m -= 1
+        if m == 0:
+            m = 12; y -= 1
+    return out
