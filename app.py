@@ -105,12 +105,24 @@ if "logged_in" not in st.session_state:
     st.session_state.logged_in = False
 if "nav_page" not in st.session_state:
     st.session_state.nav_page = PAGES[0]
+if "nav_radio" not in st.session_state:
+    st.session_state["nav_radio"] = st.session_state.nav_page
 if "mode" not in st.session_state:
     st.session_state.mode = MODES[0]
+if "mode_radio" not in st.session_state:
+    st.session_state["mode_radio"] = st.session_state.mode
 
 def go_to(page_name):
+    """Button callback: switch pages by setting the sidebar radio's OWN session-state key.
+    (Setting nav_page alone does NOT work: once a keyed widget exists, Streamlit ignores
+    its `index` argument and the radio snaps back to its stored value.) Callbacks run
+    before the rerun, so writing widget state here is allowed; no st.rerun() needed."""
+    st.session_state["nav_radio"] = page_name
     st.session_state.nav_page = page_name
-    st.rerun()
+
+def _open_profile(sid):
+    st.session_state["profile_student_id_sel"] = sid
+    go_to("📝 Results / نتائج")
 
 def safe(fn, fallback_msg="Something went wrong. Please try again."):
     """Run a DB operation; show a friendly error instead of a traceback."""
@@ -167,10 +179,14 @@ with st.sidebar:
         st.image(LOGO, width=110)
     st.markdown(f"### {academy}")
     st.caption("Campus Manager Pro")
-    mode = st.radio("Mode / موڈ", MODES, index=MODES.index(st.session_state.mode), key="mode_radio")
+    if st.session_state.get("mode_radio") not in MODES:
+        st.session_state["mode_radio"] = MODES[0]
+    mode = st.radio("Mode / موڈ", MODES, key="mode_radio")
     st.session_state.mode = mode
     st.markdown("---")
-    page = st.radio("Menu / مینو", PAGES, index=PAGES.index(st.session_state.nav_page) if st.session_state.nav_page in PAGES else 0, key="nav_radio")
+    if st.session_state.get("nav_radio") not in PAGES:
+        st.session_state["nav_radio"] = PAGES[0]
+    page = st.radio("Menu / مینو", PAGES, key="nav_radio")
     st.session_state.nav_page = page
     st.markdown("---")
     st.markdown("**🔍 Search Student / طالب علم تلاش کریں**")
@@ -181,9 +197,8 @@ with st.sidebar:
             _gs_pick = st.selectbox("Matches", _gs_results,
                                     format_func=lambda s: f"{s['name']} — {s['class_name']} ({s['session_type']})",
                                     key="global_search_pick")
-            if st.button("👤 Open Profile", use_container_width=True):
-                st.session_state["profile_student_id_sel"] = _gs_pick["id"]
-                go_to("📝 Results / نتائج")
+            st.button("👤 Open Profile", use_container_width=True,
+                      on_click=_open_profile, args=(_gs_pick["id"],))
         else:
             st.caption("No student found.")
     st.markdown("---")
@@ -273,20 +288,20 @@ if page.startswith("📊"):
     st.markdown("**⚡ Quick Actions / فوری اقدامات**")
     q1, q2, q3, q4, q5 = st.columns(5)
     with q1:
-        if st.button("✅ Mark Attendance", use_container_width=True):
-            go_to("✅ Attendance / حاضری")
+        st.button("✅ Mark Attendance", use_container_width=True,
+                  on_click=go_to, args=("✅ Attendance / حاضری",))
     with q2:
-        if st.button("➕ Add Student", use_container_width=True):
-            go_to("👥 Students / طلباء")
+        st.button("➕ Add Student", use_container_width=True,
+                  on_click=go_to, args=("👥 Students / طلباء",))
     with q3:
-        if st.button("💰 Record Fee", use_container_width=True):
-            go_to("💰 Fees / فیس")
+        st.button("💰 Record Fee", use_container_width=True,
+                  on_click=go_to, args=("💰 Fees / فیس",))
     with q4:
-        if st.button("📝 Enter Marks", use_container_width=True):
-            go_to("📝 Results / نتائج")
+        st.button("📝 Enter Marks", use_container_width=True,
+                  on_click=go_to, args=("📝 Results / نتائج",))
     with q5:
-        if st.button("⚠️ View Defaulters", use_container_width=True):
-            go_to("💰 Fees / فیس")
+        st.button("⚠️ View Defaulters", use_container_width=True,
+                  on_click=go_to, args=("💰 Fees / فیس",))
 
     st.markdown("---")
     ch1, ch2 = st.columns(2)
@@ -324,8 +339,8 @@ if page.startswith("📊"):
                     <div class="nm2">{aud_icon} • {n['notice_date']}</div>
                     <div class="nb">{n['body']}</div>
                 </div>""", unsafe_allow_html=True)
-            if st.button("📢 Manage Notices", use_container_width=True):
-                go_to("📢 Notices / نوٹس")
+            st.button("📢 Manage Notices", use_container_width=True,
+                      on_click=go_to, args=("📢 Notices / نوٹس",))
         else:
             st.info("No notices yet. Post one from the Notices page.")
     with nb2:
@@ -572,19 +587,92 @@ elif page.startswith("✅"):
         else:
             st.info("No attendance data for this month yet.")
     with tab2:
-        rc1, rc2 = st.columns(2)
+        rc1, rc2, rc3 = st.columns(3)
         with rc1:
             month = st.selectbox("Month", db.recent_month_options(6), index=0, key="regmonth")
         with rc2:
+            sheet_classes = ["All Classes"] + db.get_classes(session_type=SESSION)
+            sheet_class = st.selectbox("Class", sheet_classes, key="sheet_class")
+        with rc3:
             reg_board = board_filter_selectbox("reg_board_filter")
-        rows = db.get_attendance(month=month, session_type=SESSION, board_filter=reg_board)
-        if rows:
-            df = pd.DataFrame(rows)
-            pivot = df.pivot_table(index=["name", "class_name"], columns="att_date", values="status", aggfunc="first").fillna("-")
-            st.dataframe(pivot, use_container_width=True)
-            excel_download(df[["att_date", "name", "class_name", "section", "session_type", "status"]], f"attendance_{month}.xlsx", "⬇ Export Register to Excel")
+        class_filter = "All" if sheet_class == "All Classes" else sheet_class
+        sheet_students, sheet_marks, ndays = db.monthly_attendance_sheet(
+            month, session_type=SESSION, board_filter=reg_board, class_filter=class_filter)
+        if sheet_students:
+            st.markdown(f'<div class="reg-title">📒 Attendance Sheet — {sheet_class} • {month}</div>', unsafe_allow_html=True)
+            st.caption("Excel-register style: type **P** (Present), **A** (Absent) or **L** (Leave) in any day cell to correct it; "
+                       "clear a cell to remove the mark. Sundays / holidays stay blank. Total Attendance counts the P days. Then tap Save.")
+            day_cols = [str(d) for d in range(1, ndays + 1)]
+            # Sheet cells live in session_state (like the daily register) so edits + live totals work.
+            sheet_ctx = f"{month}|{sheet_class}|{reg_board}|{SESSION}"
+            sheet_ids = [s["id"] for s in sheet_students]
+            if (st.session_state.get("sheet_ctx") != sheet_ctx
+                    or st.session_state.get("sheet_ids") != sheet_ids):
+                st.session_state["sheet_ctx"] = sheet_ctx
+                st.session_state["sheet_ids"] = sheet_ids
+                st.session_state["sheet_cells"] = dict(sheet_marks)
+            cells = st.session_state["sheet_cells"]
+            base_rows = []
+            for s in sheet_students:
+                row = {"ID": s.get("roll_no") or s["id"], "Name": s["name"]}
+                for d in range(1, ndays + 1):
+                    row[str(d)] = cells.get((s["id"], d), "")
+                row["Total Attendance"] = db.sheet_present_total(cells, s["id"])
+                base_rows.append(row)
+            sheet_df = pd.DataFrame(base_rows, index=sheet_ids)
+            sheet_config = {
+                "ID": st.column_config.TextColumn("ID", width="small"),
+                "Name": st.column_config.TextColumn("Name", width="large"),
+                "Total Attendance": st.column_config.NumberColumn("Total Attendance", width="medium"),
+            }
+            for dc in day_cols:
+                sheet_config[dc] = st.column_config.TextColumn(dc, width="small")
+            edited_sheet = st.data_editor(
+                sheet_df, key=f"sheet_editor_{sheet_ctx}",
+                hide_index=True, use_container_width=True, num_rows="fixed",
+                disabled=["ID", "Name", "Total Attendance"], column_config=sheet_config)
+            new_cells = {}
+            for i, s in enumerate(sheet_students):
+                er = edited_sheet.iloc[i]
+                for d in range(1, ndays + 1):
+                    v = er[str(d)]
+                    v = "" if (v is None or (isinstance(v, float) and pd.isna(v))) else str(v).strip().upper()
+                    if v:
+                        new_cells[(s["id"], d)] = v
+            if new_cells != cells:
+                st.session_state["sheet_cells"] = new_cells
+                st.rerun()
+            p_total = sum(1 for v in cells.values() if v == "P")
+            a_total = sum(1 for v in cells.values() if v == "A")
+            l_total = sum(1 for v in cells.values() if v == "L")
+            st.markdown(
+                f'<span class="chip chip-p">✅ Present marks: {p_total}</span>'
+                f'<span class="chip chip-a">❌ Absent marks: {a_total}</span>'
+                f'<span class="chip chip-l">📝 Leave marks: {l_total}</span>',
+                unsafe_allow_html=True,
+            )
+            if st.button("💾 Save Sheet", use_container_width=True):
+                rows_to_save = [
+                    {"student_id": s["id"], "name": s["name"],
+                     "cells": {d: cells.get((s["id"], d), "") for d in range(1, ndays + 1)}}
+                    for s in sheet_students]
+                result = safe(lambda: db.save_monthly_sheet(month, rows_to_save),
+                              "Attendance sheet could not be saved. Please try again.")
+                if result is not None:
+                    saved_n, cleared_n = result
+                    st.success(f"Sheet saved: {saved_n} mark(s) written, {cleared_n} cleared.")
+                    st.session_state["sheet_ctx"] = None  # force reload from DB
+                    st.rerun()
+            export_rows = []
+            for s in sheet_students:
+                erow = {"ID": s.get("roll_no") or s["id"], "Name": s["name"]}
+                for d in range(1, ndays + 1):
+                    erow[str(d)] = cells.get((s["id"], d), "")
+                erow["Total Attendance"] = db.sheet_present_total(cells, s["id"])
+                export_rows.append(erow)
+            excel_download(pd.DataFrame(export_rows), f"attendance_sheet_{month}.xlsx", "⬇ Export Sheet to Excel")
         else:
-            st.info("No attendance for this month.")
+            st.info("No active students match these filters.")
     with tab3:
         pc1, pc2 = st.columns(2)
         with pc1:

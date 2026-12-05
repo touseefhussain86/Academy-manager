@@ -1,4 +1,4 @@
-import sqlite3, hashlib, os, io, csv, zipfile, shutil
+import sqlite3, hashlib, os, io, csv, zipfile, shutil, calendar
 from datetime import date, timedelta, datetime
 import random
 
@@ -546,6 +546,82 @@ def get_attendance(att_date=None, month=None, session_type=None, board_filter="A
     else:
         rows = conn.execute(f"{base} WHERE 1=1{frag}", args).fetchall()
     conn.close(); return [dict(r) for r in rows]
+
+# ---------- Monthly attendance sheet (Excel-register style: ID | Name | 1..31 | Total) ----------
+SHEET_CODE_TO_STATUS = {"P": "Present", "A": "Absent", "L": "Leave"}
+STATUS_TO_SHEET_CODE = {v: k for k, v in SHEET_CODE_TO_STATUS.items()}
+
+def days_in_month(month):
+    """'YYYY-MM' -> number of days in that month (28-31)."""
+    y, m = int(month[:4]), int(month[5:7])
+    return calendar.monthrange(y, m)[1]
+
+def monthly_attendance_sheet(month, session_type=None, board_filter="All", class_filter="All"):
+    """Data for the monthly register sheet.
+    Returns (students, marks, ndays):
+      students — active students matching the filters, sorted by roll number
+      marks — {(student_id, day): 'P'/'A'/'L'} for the given month
+      ndays — number of days in the month"""
+    students = get_students(class_filter=class_filter, status_filter="active",
+                            session_type=session_type, board_filter=board_filter)
+    students = sort_students_by_roll(students)
+    ids = {s["id"] for s in students}
+    marks = {}
+    for r in get_attendance(month=month, session_type=session_type, board_filter=board_filter):
+        if r["student_id"] in ids:
+            code = STATUS_TO_SHEET_CODE.get(r["status"])
+            if code:
+                marks[(r["student_id"], int(r["att_date"][8:10]))] = code
+    return students, marks, days_in_month(month)
+
+def sheet_present_total(marks, student_id):
+    """Total Attendance for one student = count of 'P' days (matches the Excel sheet)."""
+    return sum(1 for (sid, _d), code in marks.items() if sid == student_id and code == "P")
+
+def save_monthly_sheet(month, rows):
+    """Save an edited monthly sheet back to the attendance table.
+    rows: [{'student_id': int, 'name': str, 'cells': {day: 'P'/'A'/'L'/''}}, ...]
+    Every cell is validated first (only P/A/L/blank, case-insensitive); if any cell is
+    invalid, ValueError is raised with a friendly message and NOTHING is saved.
+    Non-blank cells are written (INSERT OR REPLACE, so corrections overwrite);
+    blank cells delete any existing mark for that day (clearing a cell unmarks it).
+    Returns (saved, cleared)."""
+    problems = []
+    cleaned = []
+    ndays = days_in_month(month)
+    for r in rows:
+        cells = {}
+        for day, raw in (r.get("cells") or {}).items():
+            v = "" if (raw is None or (isinstance(raw, float) and raw != raw)) else str(raw).strip().upper()
+            if v == "":
+                cells[int(day)] = ""
+            elif v in SHEET_CODE_TO_STATUS:
+                cells[int(day)] = v
+            else:
+                problems.append(f"'{raw}' for {r.get('name', 'student')} on day {day}")
+        cleaned.append((r["student_id"], cells))
+    if problems:
+        shown = "; ".join(problems[:5])
+        more = f" (+{len(problems) - 5} more)" if len(problems) > 5 else ""
+        raise ValueError(
+            f"Invalid attendance entry: {shown}{more}. "
+            "Use only P (Present), A (Absent), L (Leave) or leave the cell blank. Nothing was saved.")
+    saved = cleared = 0
+    conn = get_conn()
+    for sid, cells in cleaned:
+        for day, code in cells.items():
+            if day < 1 or day > ndays:
+                continue
+            att_date = f"{month}-{day:02d}"
+            if code:
+                conn.execute("INSERT OR REPLACE INTO attendance(student_id,att_date,status) VALUES(?,?,?)",
+                             (sid, att_date, SHEET_CODE_TO_STATUS[code]))
+                saved += 1
+            else:
+                cur = conn.execute("DELETE FROM attendance WHERE student_id=? AND att_date=?", (sid, att_date))
+                cleared += cur.rowcount
+    conn.commit(); conn.close()
+    return saved, cleared
 
 def attendance_percent(student_id, month=None):
     conn = get_conn()
