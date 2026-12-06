@@ -6,7 +6,7 @@ import io, os, urllib.parse
 import db
 
 # Build: 2026-12-06 — dashboard quick-button navigation verified (go_to sets nav_radio widget state).
-APP_BUILD = "2026-12-06-responsive2"
+APP_BUILD = "2026-12-06-logo"
 try:
     import pdfgen
     PDF_OK = True
@@ -89,6 +89,19 @@ h3{font-size:1.15rem !important}
 .chip-a{background:#fdecec;color:#b42318 !important;border:1px solid #f5b5b0}
 .chip-l{background:#fff4e0;color:#9a6200 !important;border:1px solid #f2d492}
 .soft-card{background:#fff;border-radius:14px;padding:16px;box-shadow:0 3px 10px rgba(15,42,68,.07);border:1px solid #e8f0f6;margin-bottom:12px}
+/* Dashboard HTML tables: wrap reliably at phone widths (st.dataframe clips) */
+.dash-table-wrap{background:#fff;border-radius:12px;border:1px solid #e8f0f6;box-shadow:0 3px 10px rgba(15,42,68,.07);overflow:hidden;margin-bottom:10px}
+.dash-table{width:100%;border-collapse:collapse;font-size:.92rem;color:#0f2a44}
+.dash-table th{background:#0f2a44;color:#fff !important;text-align:left;padding:8px 10px;font-size:.8rem;text-transform:uppercase;letter-spacing:.03em;overflow-wrap:anywhere}
+.dash-table td{padding:7px 10px;border-bottom:1px solid #eef3f8;vertical-align:middle;overflow-wrap:anywhere}
+.dash-table tr:last-child td{border-bottom:none}
+.dash-table tr:nth-child(even) td{background:#f6fafc}
+.dash-table th.num,.dash-table td.num{text-align:right;white-space:nowrap}
+.dash-table td.pct{min-width:86px}
+.dash-table .pct-txt{font-weight:700;font-size:.85rem;margin-bottom:3px}
+.att-bar{height:8px;background:#e8f0f6;border-radius:99px;overflow:hidden}
+.att-bar>div{height:100%;border-radius:99px}
+@media (max-width:640px){.dash-table{font-size:.8rem}.dash-table th{padding:6px 7px;font-size:.72rem}.dash-table td{padding:6px 7px}}
 .def-card{background:#fff;border-radius:14px;padding:14px 16px;box-shadow:0 3px 10px rgba(15,42,68,.07);border-left:6px solid #e8a13a;margin-bottom:10px}
 .def-card .nm{font-weight:800;color:#0f2a44;font-size:1.02rem}
 .def-card .meta{color:#5a6b7d;font-size:.9rem}
@@ -328,6 +341,31 @@ def kpi_card(col, css_class, icon, label, value, sub=""):
             <div class="sub">{sub}</div>
         </div>""", unsafe_allow_html=True)
 
+def dash_table(headers, rows, num_cols=(), pct_col=None):
+    """Responsive HTML table for the dashboard — wraps at phone widths where
+    st.dataframe clips columns. num_cols: right-aligned; pct_col: % + inline bar."""
+    import html as _html
+    ths = "".join(
+        f'<th class="{"num" if i in num_cols else ""}">{_html.escape(str(h))}</th>'
+        for i, h in enumerate(headers))
+    body = []
+    for r in rows:
+        tds = []
+        for i, v in enumerate(r):
+            if pct_col is not None and i == pct_col:
+                p = max(0.0, min(100.0, float(v)))
+                color = "#b42318" if p < 75 else "#0b7d4f"
+                tds.append(f'<td class="pct"><div class="pct-txt">{p:.1f}%</div>'
+                           f'<div class="att-bar"><div style="width:{p:.0f}%;background:{color}"></div></div></td>')
+            elif i in num_cols:
+                tds.append(f'<td class="num">{_html.escape(str(v))}</td>')
+            else:
+                tds.append(f'<td>{_html.escape(str(v))}</td>')
+        body.append("<tr>" + "".join(tds) + "</tr>")
+    st.markdown('<div class="dash-table-wrap"><table class="dash-table"><thead><tr>'
+                + ths + '</tr></thead><tbody>' + "".join(body) + '</tbody></table></div>',
+                unsafe_allow_html=True)
+
 def footer():
     st.markdown(f'<div class="app-footer">🎓 {academy} • Campus Manager Pro — School &amp; Academy Management System • حاضری، فیس اور نتائج</div>', unsafe_allow_html=True)
 
@@ -363,23 +401,12 @@ if page.startswith("📊"):
         st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
         st.subheader("🏫 School vs 🌙 Academy — Comparison")
         comp = db.session_comparison()
-        comp_rows = []
-        for sess, icon in (("School", "🏫"), ("Academy", "🌙")):
-            cs = comp[sess]
-            comp_rows.append({
-                "Session": f"{icon} {sess}",
-                "Students": cs["total_students"],
-                "Today's Attendance %": cs["today_pct"],
-                "Due (Rs)": cs["month_due"],
-                "Collected (Rs)": cs["month_collected"],
-                "Pending (Rs)": cs["month_pending"],
-            })
-        st.dataframe(pd.DataFrame(comp_rows), use_container_width=True, hide_index=True,
-                     column_config={
-                         "Due (Rs)": st.column_config.NumberColumn(format="Rs %,.0f"),
-                         "Collected (Rs)": st.column_config.NumberColumn(format="Rs %,.0f"),
-                         "Pending (Rs)": st.column_config.NumberColumn(format="Rs %,.0f"),
-                     })
+        dash_table(["Session", "Students", "Today's Attendance %", "Due (Rs)", "Collected (Rs)", "Pending (Rs)"],
+                   [[f"{icon} {sess}", comp[sess]["total_students"], f"{comp[sess]['today_pct']}%",
+                     f"Rs {comp[sess]['month_due']:,.0f}", f"Rs {comp[sess]['month_collected']:,.0f}",
+                     f"Rs {comp[sess]['month_pending']:,.0f}"]
+                    for sess, icon in (("School", "🏫"), ("Academy", "🌙"))],
+                   num_cols={1, 2, 3, 4, 5})
 
     st.markdown("<div style='height:10px'></div>", unsafe_allow_html=True)
     st.markdown("**⚡ Quick Actions / فوری اقدامات**")
@@ -503,13 +530,9 @@ if page.startswith("📊"):
                 st.markdown(f'<span class="chip chip-a">⚠️ {len(low_att)} student(s) below 75%</span>', unsafe_allow_html=True)
                 ladf_full = pd.DataFrame(low_att)[["name", "class_name", "session_type", "pct", "present", "total_days", "phone"]]
                 ladf_full.columns = ["Name", "Class", "Session", "Attendance %", "Present", "Days", "Phone"]
-                ladf = ladf_full[["Name", "Class", "Attendance %", "Present", "Days"]]
-                st.dataframe(ladf, use_container_width=True, hide_index=True,
-                             column_config={"Attendance %": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%.1f%%", width="medium"),
-                                            "Name": st.column_config.TextColumn(width="medium"),
-                                            "Class": st.column_config.TextColumn(width="small"),
-                                            "Present": st.column_config.NumberColumn(width="small"),
-                                            "Days": st.column_config.NumberColumn(width="small")})
+                dash_table(["Name", "Class", "Attendance %", "Present", "Days"],
+                           [[r["name"], r["class_name"], r["pct"], r["present"], r["total_days"]] for r in low_att],
+                           num_cols={3, 4}, pct_col=2)
                 excel_download(ladf_full, f"low_attendance_{cur_month}.xlsx", "⬇ Export Low-Attendance List")
             else:
                 st.success("✅ No student below 75% attendance this month.")
@@ -527,32 +550,22 @@ if page.startswith("📊"):
             defs = db.get_defaulters(cur_month, session_type=SESSION)
             st.write(f"{len(defs)} student(s) pending")
             if defs:
-                ddf = pd.DataFrame(defs)[["name", "class_name", "due"]]
-                ddf.columns = ["Name", "Class", "Amount Due"]
-                st.dataframe(ddf, use_container_width=True, hide_index=True,
-                             column_config={"Name": st.column_config.TextColumn(width="medium"),
-                                            "Class": st.column_config.TextColumn(width="small"),
-                                            "Amount Due": st.column_config.NumberColumn(format="Rs %,.0f", width="medium")})
+                dash_table(["Name", "Class", "Amount Due"],
+                           [[d["name"], d["class_name"], f"Rs {d['due']:,.0f}"] for d in defs],
+                           num_cols={2})
                 st.caption("Full details (phone, paid) on the Fees page.")
         with colB:
             st.subheader("Recent Fee Payments")
             if s["recent_fees"]:
-                rdf = pd.DataFrame(s["recent_fees"])[["name", "amount_paid", "paid_date"]]
-                rdf.columns = ["Student", "Amount", "Date"]
-                st.dataframe(rdf, use_container_width=True, hide_index=True,
-                             column_config={"Student": st.column_config.TextColumn(width="medium"),
-                                            "Amount": st.column_config.NumberColumn(format="Rs %,.0f", width="medium"),
-                                            "Date": st.column_config.TextColumn(width="small")})
+                dash_table(["Student", "Amount", "Date"],
+                           [[r["name"], f"Rs {r['amount_paid']:,.0f}", r["paid_date"]] for r in s["recent_fees"]],
+                           num_cols={1})
                 st.caption("Full details (month, method, receipt) on the Fees page.")
             st.subheader("Today's Attendance")
             att = db.get_attendance(att_date=today.isoformat(), session_type=SESSION)
             if att:
-                adf = pd.DataFrame(att)[["name", "class_name", "status"]]
-                adf.columns = ["Name", "Class", "Status"]
-                st.dataframe(adf, use_container_width=True, hide_index=True,
-                             column_config={"Name": st.column_config.TextColumn(width="medium"),
-                                            "Class": st.column_config.TextColumn(width="small"),
-                                            "Status": st.column_config.TextColumn(width="small")})
+                dash_table(["Name", "Class", "Status"],
+                           [[a["name"], a["class_name"], a["status"]] for a in att])
             else:
                 st.info("Attendance not marked yet today. Go to Attendance page.")
 
