@@ -82,6 +82,20 @@ div[data-testid="stDataFrame"]{border-radius:12px;overflow:hidden}
 .result-title{background:#14532d;color:#fff !important;text-align:center;padding:10px;font-weight:800;font-size:1.05rem;border-radius:10px 10px 0 0}
 /* Attendance register header (paper-register style) */
 .reg-title{background:#0e9a8b;color:#fff !important;text-align:center;padding:10px;font-weight:800;font-size:1.05rem;border-radius:10px 10px 0 0;margin-bottom:6px}
+/* Dark-mode safety: if a user switches Streamlit's theme to dark, keep widgets
+   light-styled like the rest of this design (prevents dark-on-dark text). */
+[data-testid="stAlert"]{background:#eef6fb !important;border:1px solid #cfe0ef !important}
+[data-testid="stAlert"] *{color:#0f2a44 !important}
+[data-testid="stToast"]{background:#0f2a44 !important}
+[data-testid="stToast"] *{color:#fff !important}
+.stTextInput input,.stTextArea textarea,.stNumberInput input,.stDateInput input{background:#fff !important;color:#0f2a44 !important;border-color:#c9d8e6 !important}
+[data-baseweb="select"]>div{background:#fff !important;color:#0f2a44 !important;border-color:#c9d8e6 !important}
+[data-baseweb="popover"],[data-baseweb="popover"] [role="listbox"],[data-baseweb="menu"]{background:#fff !important}
+[data-baseweb="popover"] *,[data-baseweb="menu"] *{color:#0f2a44 !important}
+[data-testid="stTable"]{background:#fff !important}
+[data-testid="stTable"] *{color:#0f2a44 !important}
+[data-testid="stFileUploader"] section{background:#fff !important;border-color:#c9d8e6 !important}
+[data-testid="stFileUploader"] *{color:#0f2a44 !important}
 @media print{section[data-testid="stSidebar"],header,.stButton,.stDownloadButton{display:none !important}}
 @media (max-width:640px){.login-banner h1{font-size:1.5rem}.kpi-card .val{font-size:1.3rem}}
 </style>""", unsafe_allow_html=True)
