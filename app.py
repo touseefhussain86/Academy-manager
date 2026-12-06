@@ -3,6 +3,9 @@ import pandas as pd
 from datetime import date, datetime
 import io, os, urllib.parse
 import db
+
+# Build: 2026-12-06 — dashboard quick-button navigation verified (go_to sets nav_radio widget state).
+APP_BUILD = "2026-12-06-navfix"
 try:
     import pdfgen
     PDF_OK = True
