@@ -5,7 +5,7 @@ import io, os, urllib.parse
 import db
 
 # Build: 2026-12-06 — dashboard quick-button navigation verified (go_to sets nav_radio widget state).
-APP_BUILD = "2026-12-06-navfix"
+APP_BUILD = "2026-12-06-tabfix"
 try:
     import pdfgen
     PDF_OK = True
@@ -129,17 +129,21 @@ if "mode" not in st.session_state:
 if "mode_radio" not in st.session_state:
     st.session_state["mode_radio"] = st.session_state.mode
 
-def go_to(page_name):
+def go_to(page_name, tab_key=None, tab_label=None):
     """Button callback: switch pages by setting the sidebar radio's OWN session-state key.
     (Setting nav_page alone does NOT work: once a keyed widget exists, Streamlit ignores
     its `index` argument and the radio snaps back to its stored value.) Callbacks run
-    before the rerun, so writing widget state here is allowed; no st.rerun() needed."""
+    before the rerun, so writing widget state here is allowed; no st.rerun() needed.
+    Optional tab_key/tab_label pre-selects an inner tab: the target page's st.tabs must
+    use that key with on_change="rerun" so session_state[key] holds the active tab label."""
     st.session_state["nav_radio"] = page_name
     st.session_state.nav_page = page_name
+    if tab_key and tab_label:
+        st.session_state[tab_key] = tab_label
 
 def _open_profile(sid):
     st.session_state["profile_student_id_sel"] = sid
-    go_to("📝 Results / نتائج")
+    go_to("📝 Results / نتائج", "results_tabs", "👤 Student Profile")
 
 def safe(fn, fallback_msg="Something went wrong. Please try again."):
     """Run a DB operation; show a friendly error instead of a traceback."""
@@ -309,16 +313,16 @@ if page.startswith("📊"):
                   on_click=go_to, args=("✅ Attendance / حاضری",))
     with q2:
         st.button("➕ Add Student", use_container_width=True,
-                  on_click=go_to, args=("👥 Students / طلباء",))
+                  on_click=go_to, args=("👥 Students / طلباء", "students_tabs", "Add / Edit Student"))
     with q3:
         st.button("💰 Record Fee", use_container_width=True,
-                  on_click=go_to, args=("💰 Fees / فیس",))
+                  on_click=go_to, args=("💰 Fees / فیس", "fees_tabs", "Record Fee"))
     with q4:
         st.button("📝 Enter Marks", use_container_width=True,
-                  on_click=go_to, args=("📝 Results / نتائج",))
+                  on_click=go_to, args=("📝 Results / نتائج", "results_tabs", "✍️ Enter Marks"))
     with q5:
         st.button("⚠️ View Defaulters", use_container_width=True,
-                  on_click=go_to, args=("💰 Fees / فیس",))
+                  on_click=go_to, args=("💰 Fees / فیس", "fees_tabs", "📲 Reminders / یاددہانی"))
 
     st.markdown("---")
     ch1, ch2 = st.columns(2)
@@ -409,7 +413,8 @@ elif page.startswith("👥"):
             cdf.columns = ["Students"]
             st.bar_chart(cdf, color="#0f2a44", height=200)
 
-    tab1, tab2, tab3 = st.tabs(["Student List", "Add / Edit Student", "📥 Import from CSV"])
+    tab1, tab2, tab3 = st.tabs(["Student List", "Add / Edit Student", "📥 Import from CSV"],
+                               key="students_tabs", on_change="rerun")
     with tab1:
         sc1, sc2, sc3 = st.columns(3)
         with sc1:
@@ -713,7 +718,8 @@ elif page.startswith("✅"):
 elif page.startswith("💰"):
     st.title("💰 Fees / فیس")
     st.caption(f"Mode: {MODE_LABEL}")
-    tab1, tab2, tab3, tab4 = st.tabs(["Record Fee", "Monthly Fees", "🧾 Receipts / رسید", "📲 Reminders / یاددہانی"])
+    tab1, tab2, tab3, tab4 = st.tabs(["Record Fee", "Monthly Fees", "🧾 Receipts / رسید", "📲 Reminders / یاددہانی"],
+                                     key="fees_tabs", on_change="rerun")
     with tab1:
         students = db.get_students(status_filter="active", session_type=SESSION)
         if students:
@@ -857,7 +863,8 @@ elif page.startswith("💰"):
 elif page.startswith("📝"):
     st.title("📝 Results / نتائج")
     st.caption(f"Mode: {MODE_LABEL} • Pass = {db.PASS_PERCENT:.0f}% • Ties share the same rank (dense ranking)")
-    rtab1, rtab2, rtab3, rtab4 = st.tabs(["➕ Create Test", "✍️ Enter Marks", "🏆 Result Sheet", "👤 Student Profile"])
+    rtab1, rtab2, rtab3, rtab4 = st.tabs(["➕ Create Test", "✍️ Enter Marks", "🏆 Result Sheet", "👤 Student Profile"],
+                                         key="results_tabs", on_change="rerun")
 
     with rtab1:
         with st.form("test_form"):
