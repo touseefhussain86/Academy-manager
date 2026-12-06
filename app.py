@@ -6,7 +6,7 @@ import io, os, urllib.parse
 import db
 
 # Build: 2026-12-06 — dashboard quick-button navigation verified (go_to sets nav_radio widget state).
-APP_BUILD = "2026-12-06-sidebar"
+APP_BUILD = "2026-12-06-sidebar2"
 try:
     import pdfgen
     PDF_OK = True
@@ -110,6 +110,11 @@ a[data-testid="stLinkButton"] *{color:#0f2a44 !important}
 button[data-testid="stExpandSidebarButton"]{background:#0e9a8b !important;color:#fff !important;width:auto !important;min-width:48px !important;height:46px !important;padding:0 16px !important;border-radius:12px !important;border:none !important;box-shadow:0 6px 18px rgba(14,154,139,.5) !important;display:inline-flex !important;align-items:center !important;gap:6px !important;margin:6px 0 0 8px !important}
 button[data-testid="stExpandSidebarButton"] svg{fill:#fff !important;width:24px !important;height:24px !important}
 button[data-testid="stExpandSidebarButton"]::after{content:"Menu";font-weight:800;font-size:.92rem;color:#fff;letter-spacing:.02em}
+/* When the sidebar is collapsed, the floating "» Menu" pill sits in the fixed
+   header over the top of the main area — push page content down so headings
+   start below the pill instead of underneath it. Keyed off the pill's presence
+   (and the sidebar's aria-expanded state) so open-sidebar layout is untouched. */
+[data-testid="stAppViewContainer"]:has(button[data-testid="stExpandSidebarButton"]) [data-testid="stMainBlockContainer"],[data-testid="stAppViewContainer"]:has(section[data-testid="stSidebar"][aria-expanded="false"]) [data-testid="stMainBlockContainer"]{padding-top:5rem !important}
 [data-testid="stSidebarCollapseButton"] button{background:rgba(255,255,255,.12) !important;border-radius:8px !important;color:#fff !important}
 [data-testid="stSidebarCollapseButton"] button svg{fill:#fff !important}
 @media (min-width:768px){section[data-testid="stSidebar"]{min-width:288px !important;max-width:288px !important}[data-testid="stSidebarContent"]{width:288px !important}}
@@ -414,7 +419,10 @@ if page.startswith("📊"):
                 return f"{v:,.0f}"
             cdf["label"] = [_fmt_rs(v) if v > 0 and v >= max_total * 0.08 else "" for v in cdf["amount"]]
             fee_bars = alt.Chart(long).mark_bar().encode(
-                y=alt.Y("Month:N", sort=month_order, title=None, axis=alt.Axis(labelFontSize=12)),
+                # labelOverlap=False: Vega's default overlap strategy thins alternate
+                # month labels (Aug/Oct/Dec vanished) — force every month to render.
+                y=alt.Y("Month:N", sort=month_order, title=None,
+                        axis=alt.Axis(labelFontSize=12, labelOverlap=False)),
                 x=alt.X("amount:Q", stack="zero", title="Rs",
                         axis=alt.Axis(format="~s", grid=True, tickCount=5)),
                 color=alt.Color("Type:N",
@@ -434,7 +442,7 @@ if page.startswith("📊"):
                                                 range=["#ffffff", "#0f2a44"]),
                                 legend=None),
             )
-            st.altair_chart((fee_bars + fee_labels).resolve_scale(color="independent").properties(height=240),
+            st.altair_chart((fee_bars + fee_labels).resolve_scale(color="independent").properties(height=260),
                             use_container_width=True)
             st.caption("Collected vs pending per month.")
         else:
