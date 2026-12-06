@@ -7,7 +7,7 @@ import db
 
 # Build: 2026-12-06 — professional UI/UX upgrade (design system, responsive tables/charts,
 # attendance presentation). Presentation only: no DB or calculation changes.
-APP_BUILD = "2026-12-06-uiupgrade"
+APP_BUILD = "2026-12-06-uiupgrade2"
 try:
     import pdfgen
     PDF_OK = True
@@ -213,9 +213,12 @@ section[data-testid="stSidebar"] .sb-footer *{color:#9fb6c9 !important}
 .kpi-card{transition:transform .15s ease,box-shadow .15s ease;min-height:126px}
 .kpi-card .go{color:#0e9a8b;font-size:.8rem;font-weight:700;margin-top:4px}
 .st-key-kpi_students,.st-key-kpi_attendance,.st-key-kpi_collected,.st-key-kpi_pending{position:relative}
-.st-key-kpi_students [data-testid="stElementContainer"]:has(>.stButton),.st-key-kpi_attendance [data-testid="stElementContainer"]:has(>.stButton),.st-key-kpi_collected [data-testid="stElementContainer"]:has(>.stButton),.st-key-kpi_pending [data-testid="stElementContainer"]:has(>.stButton){height:0 !important;margin:0 !important}
-.st-key-kpi_students .stButton,.st-key-kpi_attendance .stButton,.st-key-kpi_collected .stButton,.st-key-kpi_pending .stButton{position:absolute;inset:0;margin:0}
-.st-key-kpi_students .stButton>button,.st-key-kpi_attendance .stButton>button,.st-key-kpi_collected .stButton>button,.st-key-kpi_pending .stButton>button{width:100%;height:100%;opacity:0;box-shadow:none;cursor:pointer;min-height:0}
+/* KPI overlay fix (2026-12-06-uiupgrade2): the card HTML is display-only, so it
+   must never intercept taps; the invisible button is pinned above it. */
+.st-key-kpi_students .kpi-card,.st-key-kpi_attendance .kpi-card,.st-key-kpi_collected .kpi-card,.st-key-kpi_pending .kpi-card{pointer-events:none}
+.st-key-kpi_students [data-testid="stElementContainer"]:has(>.stButton),.st-key-kpi_attendance [data-testid="stElementContainer"]:has(>.stButton),.st-key-kpi_collected [data-testid="stElementContainer"]:has(>.stButton),.st-key-kpi_pending [data-testid="stElementContainer"]:has(>.stButton){position:absolute !important;inset:0 !important;height:auto !important;margin:0 !important;z-index:10 !important}
+.st-key-kpi_students .stButton,.st-key-kpi_attendance .stButton,.st-key-kpi_collected .stButton,.st-key-kpi_pending .stButton{position:absolute;inset:0;margin:0;width:100%;height:100%;z-index:10}
+.st-key-kpi_students .stButton>button,.st-key-kpi_attendance .stButton>button,.st-key-kpi_collected .stButton>button,.st-key-kpi_pending .stButton>button{width:100%;height:100%;opacity:0;box-shadow:none;cursor:pointer;min-height:0;pointer-events:auto;-webkit-tap-highlight-color:transparent}
 .st-key-kpi_students:hover .kpi-card,.st-key-kpi_attendance:hover .kpi-card,.st-key-kpi_collected:hover .kpi-card,.st-key-kpi_pending:hover .kpi-card{transform:translateY(-2px);box-shadow:0 6px 16px rgba(15,42,68,.14)}
 .table-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:10px;margin-bottom:8px}
 .result-sheet{min-width:600px}
