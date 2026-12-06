@@ -1,11 +1,12 @@
 import streamlit as st
 import pandas as pd
+import altair as alt
 from datetime import date, datetime
 import io, os, urllib.parse
 import db
 
 # Build: 2026-12-06 — dashboard quick-button navigation verified (go_to sets nav_radio widget state).
-APP_BUILD = "2026-12-06-tabfix"
+APP_BUILD = "2026-12-06-btnfix-chart"
 try:
     import pdfgen
     PDF_OK = True
@@ -32,6 +33,9 @@ h1,h2,h3,p,span,label{color:#0f2a44}
 .stButton>button:active{transform:translateY(0)}
 .stDownloadButton>button{background:#0f2a44;color:#fff;border:none;border-radius:10px;font-weight:600;transition:all .15s ease}
 .stDownloadButton>button:hover{background:#1a456e;transform:translateY(-1px)}
+/* Button labels render inside <p>/<span> markdown — force them white so the
+   global dark-text rule above can't make them navy-on-navy (invisible). */
+.stButton>button *,.stDownloadButton>button *{color:#fff !important}
 a[data-testid="stLinkButton"]{border-radius:10px !important;font-weight:600}
 .metric-card{background:#fff;border-radius:12px;padding:16px;box-shadow:0 2px 8px rgba(0,0,0,.08)}
 .login-banner{background:linear-gradient(120deg,#0f2a44 0%,#0e9a8b 100%);border-radius:18px;padding:28px 24px;text-align:center;box-shadow:0 8px 24px rgba(15,42,68,.25);margin-bottom:18px}
@@ -99,6 +103,8 @@ div[data-testid="stDataFrame"]{border-radius:12px;overflow:hidden}
 [data-testid="stTable"] *{color:#0f2a44 !important}
 [data-testid="stFileUploader"] section{background:#fff !important;border-color:#c9d8e6 !important}
 [data-testid="stFileUploader"] *{color:#0f2a44 !important}
+a[data-testid="stLinkButton"]{background:#fff !important;border-color:#c9d8e6 !important}
+a[data-testid="stLinkButton"] *{color:#0f2a44 !important}
 @media print{section[data-testid="stSidebar"],header,.stButton,.stDownloadButton{display:none !important}}
 @media (max-width:640px){.login-banner h1{font-size:1.5rem}.kpi-card .val{font-size:1.3rem}}
 </style>""", unsafe_allow_html=True)
@@ -330,9 +336,17 @@ if page.startswith("📊"):
         st.subheader("📈 Attendance % — Last 14 Days")
         att14 = db.attendance_last_n_days(14, session_type=SESSION)
         if att14:
-            adf = pd.DataFrame(att14).set_index("date")[["pct"]]
-            adf.columns = ["Attendance %"]
-            st.line_chart(adf, color="#0e9a8b", height=240)
+            adf = pd.DataFrame(att14)
+            adf["date"] = pd.to_datetime(adf["date"])
+            att_line = alt.Chart(adf).mark_line(
+                color="#0e9a8b", point=alt.OverlayMarkDef(color="#0e9a8b", size=28)).encode(
+                x=alt.X("date:T", title=None,
+                        axis=alt.Axis(format="%b %d", tickCount=7, labelAngle=0)),
+                y=alt.Y("pct:Q", title="Attendance %", scale=alt.Scale(domain=[0, 100])),
+                tooltip=[alt.Tooltip("date:T", title="Date", format="%b %d, %Y"),
+                         alt.Tooltip("pct:Q", title="Attendance %", format=".1f")],
+            )
+            st.altair_chart(att_line.properties(height=240), use_container_width=True)
             st.caption("Daily present % (0 = no attendance marked / holiday).")
         else:
             st.info("No attendance data yet.")
@@ -340,9 +354,50 @@ if page.startswith("📊"):
         st.subheader("💵 Fee Collection — Last 6 Months")
         fee6 = db.fee_collection_last_n_months(6, session_type=SESSION)
         if fee6 and any(f["due"] > 0 for f in fee6):
-            fdf = pd.DataFrame(fee6).set_index("month")[["collected", "pending"]]
-            fdf.columns = ["Collected (Rs)", "Pending (Rs)"]
-            st.bar_chart(fdf, color=["#0e9a8b", "#e8a13a"], height=240)
+            # Horizontal stacked bars: month labels stay horizontal/readable on
+            # small screens (no rotated labels), amounts read left-to-right.
+            fdf = pd.DataFrame(fee6)
+            fdf["Month"] = pd.to_datetime(fdf["month"]).dt.strftime("%b %Y")
+            month_order = fdf["Month"].tolist()
+            long = fdf.melt(id_vars=["Month"], value_vars=["collected", "pending"],
+                            var_name="kind", value_name="amount")
+            long["Type"] = long["kind"].map({"collected": "Collected (Rs)", "pending": "Pending (Rs)"})
+            cents = []
+            for _, r in fdf.iterrows():
+                cents.append({"Month": r["Month"], "Type": "Collected (Rs)",
+                              "amount": r["collected"], "xc": r["collected"] / 2})
+                cents.append({"Month": r["Month"], "Type": "Pending (Rs)",
+                              "amount": r["pending"], "xc": r["collected"] + r["pending"] / 2})
+            cdf = pd.DataFrame(cents)
+            max_total = float((fdf["collected"] + fdf["pending"]).max() or 0)
+            def _fmt_rs(v):
+                if v >= 1000:
+                    return f"{v / 1000:.1f}k".replace(".0k", "k")
+                return f"{v:,.0f}"
+            cdf["label"] = [_fmt_rs(v) if v > 0 and v >= max_total * 0.08 else "" for v in cdf["amount"]]
+            fee_bars = alt.Chart(long).mark_bar().encode(
+                y=alt.Y("Month:N", sort=month_order, title=None, axis=alt.Axis(labelFontSize=12)),
+                x=alt.X("amount:Q", stack="zero", title="Rs",
+                        axis=alt.Axis(format="~s", grid=True, tickCount=5)),
+                color=alt.Color("Type:N",
+                                scale=alt.Scale(domain=["Collected (Rs)", "Pending (Rs)"],
+                                                range=["#0e9a8b", "#e8a13a"]),
+                                legend=alt.Legend(title=None, orient="bottom")),
+                tooltip=[alt.Tooltip("Month:N", title="Month"),
+                         alt.Tooltip("Type:N", title=""),
+                         alt.Tooltip("amount:Q", title="Rs", format=",.0f")],
+            )
+            fee_labels = alt.Chart(cdf).mark_text(fontSize=10, fontWeight="bold").encode(
+                y=alt.Y("Month:N", sort=month_order),
+                x=alt.X("xc:Q"),
+                text="label:N",
+                color=alt.Color("Type:N",
+                                scale=alt.Scale(domain=["Collected (Rs)", "Pending (Rs)"],
+                                                range=["#ffffff", "#0f2a44"]),
+                                legend=None),
+            )
+            st.altair_chart((fee_bars + fee_labels).resolve_scale(color="independent").properties(height=240),
+                            use_container_width=True)
             st.caption("Collected vs pending per month.")
         else:
             st.info("No fee data yet.")
