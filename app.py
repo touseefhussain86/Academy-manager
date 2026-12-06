@@ -6,7 +6,7 @@ import io, os, urllib.parse
 import db
 
 # Build: 2026-12-06 — dashboard quick-button navigation verified (go_to sets nav_radio widget state).
-APP_BUILD = "2026-12-06-btnfix-chart"
+APP_BUILD = "2026-12-06-sidebar"
 try:
     import pdfgen
     PDF_OK = True
@@ -15,10 +15,11 @@ except Exception:
     PDF_OK = False
 
 try:
-    from logo_data import logo_bytes as _logo_bytes
+    from logo_data import logo_bytes as _logo_bytes, LOGO_B64
     LOGO = _logo_bytes()
 except Exception:
     LOGO = None
+    LOGO_B64 = None
 st.set_page_config(page_title="Campus Manager Pro", page_icon=LOGO if LOGO else "🎓", layout="wide")
 
 # ---------- Theme (light theme is forced in .streamlit/config.toml — keep text dark-on-light) ----------
@@ -105,6 +106,35 @@ div[data-testid="stDataFrame"]{border-radius:12px;overflow:hidden}
 [data-testid="stFileUploader"] *{color:#0f2a44 !important}
 a[data-testid="stLinkButton"]{background:#fff !important;border-color:#c9d8e6 !important}
 a[data-testid="stLinkButton"] *{color:#0f2a44 !important}
+/* ---- Sidebar redesign: prominent expand control, brand header, nav menu ---- */
+button[data-testid="stExpandSidebarButton"]{background:#0e9a8b !important;color:#fff !important;width:auto !important;min-width:48px !important;height:46px !important;padding:0 16px !important;border-radius:12px !important;border:none !important;box-shadow:0 6px 18px rgba(14,154,139,.5) !important;display:inline-flex !important;align-items:center !important;gap:6px !important;margin:6px 0 0 8px !important}
+button[data-testid="stExpandSidebarButton"] svg{fill:#fff !important;width:24px !important;height:24px !important}
+button[data-testid="stExpandSidebarButton"]::after{content:"Menu";font-weight:800;font-size:.92rem;color:#fff;letter-spacing:.02em}
+[data-testid="stSidebarCollapseButton"] button{background:rgba(255,255,255,.12) !important;border-radius:8px !important;color:#fff !important}
+[data-testid="stSidebarCollapseButton"] button svg{fill:#fff !important}
+@media (min-width:768px){section[data-testid="stSidebar"]{min-width:288px !important;max-width:288px !important}[data-testid="stSidebarContent"]{width:288px !important}}
+.sb-brand{display:flex;align-items:center;gap:12px;padding:4px 2px 14px 2px;border-bottom:1px solid rgba(255,255,255,.14);margin-bottom:14px}
+.sb-brand img{width:46px;height:46px;border-radius:12px;object-fit:cover;background:#fff;flex:0 0 auto}
+.sb-brand .sb-ic{width:46px;height:46px;border-radius:12px;background:#0e9a8b;display:flex;align-items:center;justify-content:center;font-size:1.4rem;flex:0 0 auto}
+section[data-testid="stSidebar"] .sb-brand .sb-name{font-weight:800;font-size:1.02rem;line-height:1.15;color:#fff !important}
+section[data-testid="stSidebar"] .sb-brand .sb-sub{font-size:.72rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#7fd8cc !important;margin-top:3px}
+section[data-testid="stSidebar"] [data-testid="stWidgetLabel"] p{font-size:.72rem !important;font-weight:800 !important;letter-spacing:.12em;text-transform:uppercase;color:#9fdcd2 !important}
+section[data-testid="stSidebar"] hr{border-color:rgba(255,255,255,.14) !important}
+.st-key-sb_mode [data-testid="stRadioGroup"] > *,.st-key-sb_nav [data-testid="stRadioGroup"] > *{border-radius:10px !important;padding:10px 12px !important;margin-bottom:3px !important;cursor:pointer !important;transition:background .15s ease !important}
+.st-key-sb_mode [data-testid="stRadioGroup"] > *:hover,.st-key-sb_nav [data-testid="stRadioGroup"] > *:hover{background:rgba(255,255,255,.10) !important}
+.st-key-sb_mode [data-testid="stRadioGroup"] :has(> [data-testid="stMarkdownContainer"]) > :first-child,.st-key-sb_nav [data-testid="stRadioGroup"] :has(> [data-testid="stMarkdownContainer"]) > :first-child{display:none !important}
+.st-key-sb_mode [data-testid="stRadioGroup"] > [data-selected],.st-key-sb_nav [data-testid="stRadioGroup"] > [data-selected],.st-key-sb_mode [data-testid="stRadioGroup"] > *:has([data-selected]),.st-key-sb_nav [data-testid="stRadioGroup"] > *:has([data-selected]),.st-key-sb_mode [data-testid="stRadioGroup"] > *:has(input:checked),.st-key-sb_nav [data-testid="stRadioGroup"] > *:has(input:checked){background:#0e9a8b !important;box-shadow:0 3px 10px rgba(14,154,139,.4) !important}
+.st-key-sb_mode [data-testid="stRadioGroup"] > [data-selected] p,.st-key-sb_nav [data-testid="stRadioGroup"] > [data-selected] p,.st-key-sb_mode [data-testid="stRadioGroup"] > *:has([data-selected]) p,.st-key-sb_nav [data-testid="stRadioGroup"] > *:has([data-selected]) p,.st-key-sb_mode [data-testid="stRadioGroup"] > *:has(input:checked) p,.st-key-sb_nav [data-testid="stRadioGroup"] > *:has(input:checked) p{font-weight:800 !important}
+.st-key-sb_nav [data-testid="stMarkdownContainer"] p{font-size:.95rem !important}
+.st-key-sb_nav [data-testid="stRadioGroup"] > *:nth-child(1),.st-key-sb_nav [data-testid="stRadioGroup"] > *:nth-child(2),.st-key-sb_nav [data-testid="stRadioGroup"] > *:nth-child(8){flex-wrap:wrap !important}
+.st-key-sb_nav [data-testid="stRadioGroup"] > *:nth-child(2),.st-key-sb_nav [data-testid="stRadioGroup"] > *:nth-child(8){margin-top:10px !important}
+.st-key-sb_nav [data-testid="stRadioGroup"] > *:nth-child(1)::before{content:"MAIN"}
+.st-key-sb_nav [data-testid="stRadioGroup"] > *:nth-child(2)::before{content:"RECORDS"}
+.st-key-sb_nav [data-testid="stRadioGroup"] > *:nth-child(8)::before{content:"SYSTEM"}
+.st-key-sb_nav [data-testid="stRadioGroup"] > *:nth-child(1)::before,.st-key-sb_nav [data-testid="stRadioGroup"] > *:nth-child(2)::before,.st-key-sb_nav [data-testid="stRadioGroup"] > *:nth-child(8)::before{display:block;flex:0 0 100%;width:100%;font-size:.66rem;font-weight:800;letter-spacing:.14em;color:#7fd8cc;margin:2px 2px 8px 2px}
+.st-key-sb_nav [data-testid="stRadioGroup"] > [data-selected]::before,.st-key-sb_nav [data-testid="stRadioGroup"] > *:has([data-selected])::before,.st-key-sb_nav [data-testid="stRadioGroup"] > *:has(input:checked)::before{color:#d7f3ef}
+section[data-testid="stSidebar"] .sb-footer{margin-top:18px;padding-top:12px;border-top:1px solid rgba(255,255,255,.14);font-size:.74rem;line-height:1.55}
+section[data-testid="stSidebar"] .sb-footer *{color:#9fb6c9 !important}
 @media print{section[data-testid="stSidebar"],header,.stButton,.stDownloadButton{display:none !important}}
 @media (max-width:640px){.login-banner h1{font-size:1.5rem}.kpi-card .val{font-size:1.3rem}}
 </style>""", unsafe_allow_html=True)
@@ -163,6 +193,7 @@ def safe(fn, fallback_msg="Something went wrong. Please try again."):
 
 # Login
 if not st.session_state.logged_in:
+    st.markdown("<style>button[data-testid='stExpandSidebarButton']{display:none !important}</style>", unsafe_allow_html=True)
     if LOGO:
         _c1, _c2, _c3 = st.columns([1, 1, 1])
         with _c2:
@@ -202,18 +233,21 @@ if not st.session_state.logged_in:
 
 # Sidebar
 with st.sidebar:
-    if LOGO:
-        st.image(LOGO, width=110)
-    st.markdown(f"### {academy}")
-    st.caption("Campus Manager Pro")
+    _logo_html = (f'<img src="data:image/png;base64,{LOGO_B64}" alt="logo"/>' if LOGO_B64
+                  else '<div class="sb-ic">🎓</div>')
+    st.markdown(f"""<div class="sb-brand">{_logo_html}
+        <div><div class="sb-name">{academy}</div>
+        <div class="sb-sub">Campus Manager Pro</div></div></div>""", unsafe_allow_html=True)
     if st.session_state.get("mode_radio") not in MODES:
         st.session_state["mode_radio"] = MODES[0]
-    mode = st.radio("Mode / موڈ", MODES, key="mode_radio")
+    with st.container(key="sb_mode"):
+        mode = st.radio("Mode / موڈ", MODES, key="mode_radio")
     st.session_state.mode = mode
     st.markdown("---")
     if st.session_state.get("nav_radio") not in PAGES:
         st.session_state["nav_radio"] = PAGES[0]
-    page = st.radio("Menu / مینو", PAGES, key="nav_radio")
+    with st.container(key="sb_nav"):
+        page = st.radio("Menu / مینو", PAGES, key="nav_radio")
     st.session_state.nav_page = page
     st.markdown("---")
     st.markdown("**🔍 Search Student / طالب علم تلاش کریں**")
@@ -229,9 +263,13 @@ with st.sidebar:
         else:
             st.caption("No student found.")
     st.markdown("---")
-    if st.button("🚪 Logout"):
+    if st.button("🚪 Logout", use_container_width=True):
         st.session_state.logged_in = False
         st.rerun()
+    st.markdown(f"""<div class="sb-footer">
+        <div>🎓 Campus Manager Pro</div>
+        <div>{st.session_state.mode} • {date.today().strftime('%d %b %Y')}</div>
+        <div>Build {APP_BUILD}</div></div>""", unsafe_allow_html=True)
 
 SESSION = MODE_TO_SESSION[st.session_state.mode]  # 'Academy' | 'School' | None (Both)
 MODE_LABEL = {"Academy": "🌙 Academy (Evening)", "School": "🏫 School (Morning)", None: "📊 Both (School + Academy)"}[SESSION]
