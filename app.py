@@ -5,8 +5,9 @@ from datetime import date, datetime
 import io, os, urllib.parse
 import db
 
-# Build: 2026-12-06 — dashboard quick-button navigation verified (go_to sets nav_radio widget state).
-APP_BUILD = "2026-12-06-logo"
+# Build: 2026-12-06 — professional UI/UX upgrade (design system, responsive tables/charts,
+# attendance presentation). Presentation only: no DB or calculation changes.
+APP_BUILD = "2026-12-06-uiupgrade"
 try:
     import pdfgen
     PDF_OK = True
@@ -24,12 +25,12 @@ st.set_page_config(page_title="Campus Manager Pro", page_icon=LOGO if LOGO else 
 
 # ---------- Theme (light theme is forced in .streamlit/config.toml — keep text dark-on-light) ----------
 st.markdown("""<style>
-.stApp{background:#f7fafc;color:#0f2a44}
+.stApp{background:#f7fafc;color:#0f2a44;font-family:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif}
 section[data-testid="stSidebar"]{background:linear-gradient(180deg,#0f2a44 0%,#123a5c 100%)}
 section[data-testid="stSidebar"] *{color:#fff !important}
 section[data-testid="stSidebar"] .stRadio label{color:#fff !important}
 h1,h2,h3,p,span,label{color:#0f2a44}
-.stButton>button{background:#0e9a8b;color:#fff;border:none;border-radius:10px;padding:.55rem 1rem;font-weight:600;transition:all .15s ease;box-shadow:0 2px 6px rgba(14,154,139,.25)}
+.stButton>button{background:#0e9a8b;color:#fff;border:none;border-radius:10px;padding:.55rem 1rem;font-weight:600;transition:all .15s ease;box-shadow:0 2px 6px rgba(14,154,139,.25);min-height:44px}
 .stButton>button:hover{background:#0b7d70;transform:translateY(-1px);box-shadow:0 4px 10px rgba(14,154,139,.35)}
 .stButton>button:active{transform:translateY(0)}
 .stDownloadButton>button{background:#0f2a44;color:#fff;border:none;border-radius:10px;font-weight:600;transition:all .15s ease}
@@ -43,6 +44,7 @@ a[data-testid="stLinkButton"]{border-radius:10px !important;font-weight:600}
 .login-banner h1{color:#fff !important;margin:0;font-size:2rem}
 .login-banner p{color:#d7f3ef !important;margin:6px 0 0 0}
 .login-banner .ur{color:#bfe9e2 !important;font-size:1.05rem}
+.login-banner .tag{color:#fff !important;font-weight:600;font-size:1rem;margin-top:4px}
 .feature-card{background:#fff;border-radius:14px;padding:16px 12px;text-align:center;box-shadow:0 3px 10px rgba(15,42,68,.08);border-top:4px solid #0e9a8b;height:100%}
 .feature-card .ic{font-size:1.7rem;line-height:1}
 .feature-card .t{font-weight:700;color:#0f2a44;margin-top:6px}
@@ -89,11 +91,14 @@ h3{font-size:1.15rem !important}
 .chip-a{background:#fdecec;color:#b42318 !important;border:1px solid #f5b5b0}
 .chip-l{background:#fff4e0;color:#9a6200 !important;border:1px solid #f2d492}
 .soft-card{background:#fff;border-radius:14px;padding:16px;box-shadow:0 3px 10px rgba(15,42,68,.07);border:1px solid #e8f0f6;margin-bottom:12px}
-/* Dashboard HTML tables: wrap reliably at phone widths (st.dataframe clips) */
+/* HTML tables: wrap reliably at phone widths (st.dataframe clips).
+   .scroll variant: wide page tables swipe sideways instead of squeezing. */
 .dash-table-wrap{background:#fff;border-radius:12px;border:1px solid #e8f0f6;box-shadow:0 3px 10px rgba(15,42,68,.07);overflow:hidden;margin-bottom:10px}
+.dash-table-wrap.scroll{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}
+.dash-table-wrap.scroll .dash-table{min-width:720px}
 .dash-table{width:100%;border-collapse:collapse;font-size:.92rem;color:#0f2a44}
-.dash-table th{background:#0f2a44;color:#fff !important;text-align:left;padding:8px 10px;font-size:.8rem;text-transform:uppercase;letter-spacing:.03em;overflow-wrap:anywhere}
-.dash-table td{padding:7px 10px;border-bottom:1px solid #eef3f8;vertical-align:middle;overflow-wrap:anywhere}
+.dash-table th{background:#0f2a44;color:#fff !important;text-align:left;padding:8px 10px;font-size:.8rem;text-transform:uppercase;letter-spacing:.03em;overflow-wrap:break-word}
+.dash-table td{padding:7px 10px;border-bottom:1px solid #eef3f8;vertical-align:middle;overflow-wrap:break-word}
 .dash-table tr:last-child td{border-bottom:none}
 .dash-table tr:nth-child(even) td{background:#f6fafc}
 .dash-table th.num,.dash-table td.num{text-align:right;white-space:nowrap}
@@ -183,8 +188,41 @@ section[data-testid="stSidebar"] hr{border-color:rgba(255,255,255,.14) !importan
 .st-key-sb_nav [data-testid="stRadioGroup"] > [data-selected]::before,.st-key-sb_nav [data-testid="stRadioGroup"] > *:has([data-selected])::before,.st-key-sb_nav [data-testid="stRadioGroup"] > *:has(input:checked)::before{color:#d7f3ef}
 section[data-testid="stSidebar"] .sb-footer{margin-top:18px;padding-top:12px;border-top:1px solid rgba(255,255,255,.14);font-size:.74rem;line-height:1.55}
 section[data-testid="stSidebar"] .sb-footer *{color:#9fb6c9 !important}
-@media print{section[data-testid="stSidebar"],header,.stButton,.stDownloadButton{display:none !important}}
+@media print{section[data-testid="stSidebar"],header,.stButton,.stDownloadButton{display:none !important}.print-doc{overflow:visible !important}}
 @media (max-width:640px){.login-banner h1{font-size:1.5rem}.kpi-card .val{font-size:1.3rem}}
+/* ---- UI upgrade design system (2026-12-06): page headers, section cards,
+   empty states, mini stats, metric cards, clickable KPI cards ---- */
+.page-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px;margin:2px 0 14px 0;padding-bottom:10px;border-bottom:2px solid #e3edf5}
+.page-head h1{font-size:1.9rem;font-weight:800;color:#0f2a44;margin:0;line-height:1.2}
+.page-head .ph-meta{color:#5a6b7d;font-size:.92rem;font-weight:600}
+@media (max-width:640px){.page-head h1{font-size:1.45rem}.page-head .ph-meta{font-size:.85rem}}
+[data-testid="stVerticalBlockBorderWrapper"]{background:#fff;border:1px solid #e8f0f6 !important;border-radius:14px;box-shadow:0 3px 10px rgba(15,42,68,.07);padding:6px 14px 10px 14px}
+[data-testid="stVerticalBlockBorderWrapper"] h3{margin-top:4px}
+.empty-state{border:2px dashed #c9d8e6;border-radius:14px;background:#fbfdfe;text-align:center;padding:22px 16px;margin:6px 0 10px 0}
+.empty-state .es-ic{font-size:1.8rem;line-height:1}
+.empty-state .es-t{font-weight:800;color:#0f2a44;margin-top:6px;font-size:1rem}
+.empty-state .es-d{color:#5a6b7d;font-size:.88rem;margin-top:3px}
+.mini-stat{background:#f6fafc;border:1px solid #e8f0f6;border-radius:12px;padding:10px 12px;text-align:center;height:100%}
+.mini-stat .ms-lbl{color:#5a6b7d;font-size:.74rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.mini-stat .ms-val{color:#0f2a44;font-size:1.18rem;font-weight:800;margin-top:2px;white-space:nowrap}
+.mini-stat.ms-green .ms-val{color:#0b7d4f}
+.mini-stat.ms-amber .ms-val{color:#9a6200}
+[data-testid="stMetric"]{background:#fff;border:1px solid #e8f0f6;border-radius:12px;padding:12px 14px;box-shadow:0 2px 6px rgba(15,42,68,.06)}
+[data-testid="stMetricLabel"] p{color:#5a6b7d !important;font-weight:700;font-size:.78rem;text-transform:uppercase;letter-spacing:.03em}
+[data-testid="stMetricValue"]{color:#0f2a44;font-weight:800}
+.kpi-card{transition:transform .15s ease,box-shadow .15s ease;min-height:126px}
+.kpi-card .go{color:#0e9a8b;font-size:.8rem;font-weight:700;margin-top:4px}
+.st-key-kpi_students,.st-key-kpi_attendance,.st-key-kpi_collected,.st-key-kpi_pending{position:relative}
+.st-key-kpi_students [data-testid="stElementContainer"]:has(>.stButton),.st-key-kpi_attendance [data-testid="stElementContainer"]:has(>.stButton),.st-key-kpi_collected [data-testid="stElementContainer"]:has(>.stButton),.st-key-kpi_pending [data-testid="stElementContainer"]:has(>.stButton){height:0 !important;margin:0 !important}
+.st-key-kpi_students .stButton,.st-key-kpi_attendance .stButton,.st-key-kpi_collected .stButton,.st-key-kpi_pending .stButton{position:absolute;inset:0;margin:0}
+.st-key-kpi_students .stButton>button,.st-key-kpi_attendance .stButton>button,.st-key-kpi_collected .stButton>button,.st-key-kpi_pending .stButton>button{width:100%;height:100%;opacity:0;box-shadow:none;cursor:pointer;min-height:0}
+.st-key-kpi_students:hover .kpi-card,.st-key-kpi_attendance:hover .kpi-card,.st-key-kpi_collected:hover .kpi-card,.st-key-kpi_pending:hover .kpi-card{transform:translateY(-2px);box-shadow:0 6px 16px rgba(15,42,68,.14)}
+.table-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:10px;margin-bottom:8px}
+.result-sheet{min-width:600px}
+.print-doc{overflow-x:auto}
+.stTabs [data-baseweb="tab-list"]{overflow-x:auto;scrollbar-width:none}
+.stTabs [data-baseweb="tab-list"]::-webkit-scrollbar{display:none}
+div[data-testid="stDataEditor"]{border-radius:12px;overflow:hidden}
 </style>""", unsafe_allow_html=True)
 
 try:
@@ -194,6 +232,22 @@ except Exception:
     st.stop()
 
 academy = db.get_setting("academy_name", "Raza Science Academy")
+
+# ---------- White-label branding (Settings page) ----------
+# Each academy can set its own name / tagline / city / logo. Stored in the existing
+# settings key-value table (no schema change). Defaults = Raza Science Academy +
+# the embedded crest from logo_data.py, so the demo is unchanged out of the box.
+# The product identity is "Campus Manager Pro by AVELLO" (login + sidebar footer).
+ACADEMY_TAGLINE = db.get_setting("academy_tagline", "")
+ACADEMY_CITY = db.get_setting("academy_city", "")
+try:
+    _custom_logo_b64 = db.get_setting("academy_logo_b64", "")
+    if _custom_logo_b64:
+        import base64 as _b64
+        LOGO = _b64.b64decode(_custom_logo_b64)
+        LOGO_B64 = _custom_logo_b64
+except Exception:
+    pass  # corrupt/absent custom logo -> keep the default crest
 
 PAGES = ["📊 Dashboard", "👥 Students / طلباء", "✅ Attendance / حاضری", "💰 Fees / فیس",
          "📝 Results / نتائج", "🗓️ Timetable / ٹائم ٹیبل", "📢 Notices / نوٹس",
@@ -239,6 +293,34 @@ def safe(fn, fallback_msg="Something went wrong. Please try again."):
         st.error(fallback_msg)
     return None
 
+def process_logo_upload(file_bytes, max_bytes=2_000_000, max_px=512):
+    """Validate an uploaded logo image and return it as a base64 PNG string
+    (normalized to <=512px so the settings table stays small).
+    Raises ValueError with a friendly message on bad input."""
+    import base64 as _b64
+    if not file_bytes:
+        raise ValueError("No file received. Please choose a PNG or JPG image.")
+    if len(file_bytes) > max_bytes:
+        raise ValueError("Logo image is too large (max 2 MB). Please use a smaller image.")
+    try:
+        from PIL import Image
+        img = Image.open(io.BytesIO(file_bytes))
+        img.verify()
+        img = Image.open(io.BytesIO(file_bytes)).convert("RGBA")
+        img.thumbnail((max_px, max_px))
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        return _b64.b64encode(buf.getvalue()).decode("ascii")
+    except ImportError:
+        # Pillow unavailable: accept raw PNG/JPEG by magic bytes.
+        if file_bytes[:8] == b"\x89PNG\r\n\x1a\n" or file_bytes[:3] == b"\xff\xd8\xff":
+            return _b64.b64encode(file_bytes).decode("ascii")
+        raise ValueError("That file is not a PNG or JPG image.")
+    except ValueError:
+        raise
+    except Exception:
+        raise ValueError("That file could not be read as an image. Please use a PNG or JPG logo.")
+
 # Login
 if not st.session_state.logged_in:
     st.markdown("<style>button[data-testid='stExpandSidebarButton']{display:none !important}</style>", unsafe_allow_html=True)
@@ -248,8 +330,11 @@ if not st.session_state.logged_in:
         _c1, _c2, _c3 = st.columns([1, 1, 1])
         with _c2:
             st.image(LOGO, width=150)
+    _tag_parts = [p for p in [ACADEMY_TAGLINE, ACADEMY_CITY] if p]
+    _tag_html = f'<p class="tag">{" • ".join(_tag_parts)}</p>' if _tag_parts else ""
     st.markdown(f"""<div class="login-banner">
         <h1>{academy}</h1>
+        {_tag_html}
         <p>Campus Manager Pro — School &amp; Academy Management System</p>
         <p class="ur">حاضری، فیس اور نتائج کا رجسٹر</p>
     </div>""", unsafe_allow_html=True)
@@ -272,7 +357,7 @@ if not st.session_state.logged_in:
             else:
                 st.error("Wrong password. Default: admin123 (change in Settings)")
         st.caption("Demo login: admin123 — please change after first login.")
-    st.markdown(f'<div class="app-footer">🎓 {academy} • Campus Manager Pro — School &amp; Academy Management System</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="app-footer">🎓 {academy} • Campus Manager Pro by AVELLO — School &amp; Academy Management System</div>', unsafe_allow_html=True)
     st.stop()
 
 # Sidebar
@@ -311,7 +396,7 @@ with st.sidebar:
         st.session_state.logged_in = False
         st.rerun()
     st.markdown(f"""<div class="sb-footer">
-        <div>🎓 Campus Manager Pro</div>
+        <div>🎓 Campus Manager Pro by AVELLO</div>
         <div>{st.session_state.mode} • {date.today().strftime('%d %b %Y')}</div>
         <div>Build {APP_BUILD}</div></div>""", unsafe_allow_html=True)
 
@@ -332,18 +417,51 @@ def excel_download(df, filename, label):
         df.to_excel(w, index=False)
     st.download_button(label, buf.getvalue(), file_name=filename, mime="application/vnd.openxmlformats-officedocument.spreadsheetml-officedocument.spreadsheetml.sheet")
 
-def kpi_card(col, css_class, icon, label, value, sub=""):
+def kpi_card(col, css_class, icon, label, value, sub="", target=None, tab_key=None, tab_label=None, btn_key=None):
+    """Stat card. With target+btn_key the whole card becomes clickable via an
+    invisible full-card button that calls the existing go_to() navigation."""
+    go_hint = '<div class="go">View →</div>' if target else ""
+    card_html = f"""<div class="kpi-card {css_class}">
+        <div class="ic">{icon}</div>
+        <div class="lbl">{label}</div>
+        <div class="val">{value}</div>
+        <div class="sub">{sub}</div>
+        {go_hint}
+    </div>"""
     with col:
-        st.markdown(f"""<div class="kpi-card {css_class}">
-            <div class="ic">{icon}</div>
-            <div class="lbl">{label}</div>
-            <div class="val">{value}</div>
-            <div class="sub">{sub}</div>
-        </div>""", unsafe_allow_html=True)
+        if target and btn_key:
+            with st.container(key=f"kpi_{btn_key}"):
+                st.markdown(card_html, unsafe_allow_html=True)
+                st.button(f"View {label}", key=f"kpi_btn_{btn_key}", on_click=go_to,
+                          args=(target, tab_key, tab_label))
+        else:
+            st.markdown(card_html, unsafe_allow_html=True)
 
-def dash_table(headers, rows, num_cols=(), pct_col=None):
-    """Responsive HTML table for the dashboard — wraps at phone widths where
-    st.dataframe clips columns. num_cols: right-aligned; pct_col: % + inline bar."""
+def page_head(title, meta=""):
+    """Consistent page header: title left, meta (mode/date) right; wraps on mobile."""
+    meta_html = f'<div class="ph-meta">{meta}</div>' if meta else ""
+    st.markdown(f'<div class="page-head"><h1>{title}</h1>{meta_html}</div>', unsafe_allow_html=True)
+
+def empty_state(icon, title, msg=""):
+    """Consistent empty-state placeholder (dashed card) for no-data sections."""
+    msg_html = f'<div class="es-d">{msg}</div>' if msg else ""
+    st.markdown(f'<div class="empty-state"><div class="es-ic">{icon}</div>'
+                f'<div class="es-t">{title}</div>{msg_html}</div>', unsafe_allow_html=True)
+
+def fee_trio(due, collected, pending):
+    """Due / Collected / Pending mini-stat cards (values come from existing calcs)."""
+    t1, t2, t3 = st.columns(3)
+    for col, cls, lbl, val in (
+            (t1, "", "Total Due", due), (t2, "ms-green", "Collected", collected),
+            (t3, "ms-amber", "Pending", pending)):
+        with col:
+            st.markdown(f'<div class="mini-stat {cls}"><div class="ms-lbl">{lbl}</div>'
+                        f'<div class="ms-val">Rs {val:,.0f}</div></div>', unsafe_allow_html=True)
+
+def dash_table(headers, rows, num_cols=(), pct_col=None, scroll=False):
+    """Responsive HTML table — wraps at phone widths where st.dataframe clips
+    columns. num_cols: right-aligned; pct_col: % + inline bar. scroll=True:
+    wide page tables swipe horizontally instead of squeezing columns."""
     import html as _html
     ths = "".join(
         f'<th class="{"num" if i in num_cols else ""}">{_html.escape(str(h))}</th>'
@@ -362,12 +480,13 @@ def dash_table(headers, rows, num_cols=(), pct_col=None):
             else:
                 tds.append(f'<td>{_html.escape(str(v))}</td>')
         body.append("<tr>" + "".join(tds) + "</tr>")
-    st.markdown('<div class="dash-table-wrap"><table class="dash-table"><thead><tr>'
+    wrap_cls = "dash-table-wrap scroll" if scroll else "dash-table-wrap"
+    st.markdown(f'<div class="{wrap_cls}"><table class="dash-table"><thead><tr>'
                 + ths + '</tr></thead><tbody>' + "".join(body) + '</tbody></table></div>',
                 unsafe_allow_html=True)
 
 def footer():
-    st.markdown(f'<div class="app-footer">🎓 {academy} • Campus Manager Pro — School &amp; Academy Management System • حاضری، فیس اور نتائج</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="app-footer">🎓 {academy} • Campus Manager Pro by AVELLO — School &amp; Academy Management System • حاضری، فیس اور نتائج</div>', unsafe_allow_html=True)
 
 def class_selectbox(label, current="", key=None):
     """Standard class dropdown (Playgroup–Class 12) + any custom classes already in DB + custom text option."""
@@ -387,15 +506,30 @@ def board_filter_selectbox(key):
 
 # DASHBOARD
 if page.startswith("📊"):
-    st.title("📊 Dashboard")
-    st.caption(f"{academy} • {MODE_LABEL} • {today.strftime('%A, %d %B %Y')}")
+    page_head("📊 Dashboard", f"{academy} • {MODE_LABEL} • {today.strftime('%A, %d %B %Y')}")
     s = db.dashboard_stats(session_type=SESSION)
+    # Attendance presentation: distinguish present / absent / leave / unmarked.
+    # today_total = students MARKED today (existing calc); unmarked = active - marked.
+    counts_today = db.attendance_counts_for_date(today.isoformat(), session_type=SESSION)
+    marked_today = s["today_total"]
+    unmarked_today = max(s["total_students"] - marked_today, 0)
+    if marked_today:
+        att_value = f"{s['today_pct']}%"
+        att_sub = (f"{counts_today['Present']} present · {counts_today['Absent']} absent · "
+                   f"{counts_today['Leave']} leave<br>marked {marked_today} of {s['total_students']}")
+    else:
+        att_value = "Not marked"
+        att_sub = f"0 of {s['total_students']} students marked today"
     with st.container(key="kpi_row"):
         c1, c2, c3, c4 = st.columns(4)
-        kpi_card(c1, "kpi-navy", "👥", "Total Students / کل طلباء", s["total_students"], "active students")
-        kpi_card(c2, "kpi-teal", "✅", "Today's Attendance", f"{s['today_pct']}%", f"{s['today_present']}/{s['today_total']} present")
-        kpi_card(c3, "kpi-green", "💰", "Collected This Month", f"Rs {s['month_collected']:,.0f}", f"of Rs {s['month_due']:,.0f} due")
-        kpi_card(c4, "kpi-amber", "⏳", "Pending This Month", f"Rs {s['month_pending']:,.0f}", "yet to collect")
+        kpi_card(c1, "kpi-navy", "👥", "Total Students / کل طلباء", s["total_students"], "active students",
+                 target="👥 Students / طلباء", btn_key="students")
+        kpi_card(c2, "kpi-teal", "✅", "Today's Attendance", att_value, att_sub,
+                 target="✅ Attendance / حاضری", btn_key="attendance")
+        kpi_card(c3, "kpi-green", "💰", "Collected This Month", f"Rs {s['month_collected']:,.0f}", f"of Rs {s['month_due']:,.0f} due",
+                 target="💰 Fees / فیس", tab_key="fees_tabs", tab_label="Monthly Fees", btn_key="collected")
+        kpi_card(c4, "kpi-amber", "⏳", "Pending This Month", f"Rs {s['month_pending']:,.0f}", "yet to collect",
+                 target="💰 Fees / فیس", tab_key="fees_tabs", tab_label="📲 Reminders / یاددہانی", btn_key="pending")
 
     if SESSION is None:
         st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
@@ -428,157 +562,206 @@ if page.startswith("📊"):
             st.button("⚠️ View Defaulters", use_container_width=True,
                       on_click=go_to, args=("💰 Fees / فیس", "fees_tabs", "📲 Reminders / یاددہانی"))
 
-        st.markdown("---")
+    st.markdown("<div style='height:6px'></div>", unsafe_allow_html=True)
     with st.container(key="dash_charts"):
         ch1, ch2 = st.columns(2)
         with ch1:
-            st.subheader("📈 Attendance % — Last 14 Days")
-            att14 = db.attendance_last_n_days(14, session_type=SESSION)
-            if att14:
-                adf = pd.DataFrame(att14)
-                adf["date"] = pd.to_datetime(adf["date"])
-                att_line = alt.Chart(adf).mark_line(
-                    color="#0e9a8b", point=alt.OverlayMarkDef(color="#0e9a8b", size=28)).encode(
-                    x=alt.X("date:T", title=None,
-                            axis=alt.Axis(format="%b %d", tickCount=7, labelAngle=0)),
-                    y=alt.Y("pct:Q", title="Attendance %", scale=alt.Scale(domain=[0, 100])),
-                    tooltip=[alt.Tooltip("date:T", title="Date", format="%b %d, %Y"),
-                             alt.Tooltip("pct:Q", title="Attendance %", format=".1f")],
-                )
-                st.altair_chart(att_line.properties(height=240), use_container_width=True)
-                st.caption("Daily present % (0 = no attendance marked / holiday).")
-            else:
-                st.info("No attendance data yet.")
+            with st.container(border=True):
+                st.subheader("📈 Attendance % — Last 14 Days")
+                att14 = db.attendance_last_n_days(14, session_type=SESSION)
+                marked_days = sum(1 for r in att14 if r["total"] > 0) if att14 else 0
+                if att14 and marked_days:
+                    adf = pd.DataFrame(att14)
+                    adf["date"] = pd.to_datetime(adf["date"])
+                    # Days with no marks (holiday / not yet marked) become gaps,
+                    # not 0% — presentation only, the underlying % calc is unchanged.
+                    adf["pct"] = [r["pct"] if r["total"] > 0 else None for r in att14]
+                    att_line = alt.Chart(adf).mark_line(
+                        color="#0e9a8b", invalid="break-paths-filter-domains",
+                        point=alt.OverlayMarkDef(color="#0e9a8b", size=28)).encode(
+                        x=alt.X("date:T", title=None,
+                                axis=alt.Axis(format="%b %d", tickCount=7, labelAngle=0, labelFontSize=11)),
+                        y=alt.Y("pct:Q", title="Attendance %", scale=alt.Scale(domain=[0, 100]),
+                                axis=alt.Axis(labelFontSize=11, titleFontSize=12)),
+                        tooltip=[alt.Tooltip("date:T", title="Date", format="%b %d, %Y"),
+                                 alt.Tooltip("pct:Q", title="Attendance %", format=".1f"),
+                                 alt.Tooltip("present:Q", title="Present"),
+                                 alt.Tooltip("total:Q", title="Marked")],
+                    )
+                    st.altair_chart(att_line.properties(height=260).configure_view(strokeWidth=0),
+                                    use_container_width=True)
+                    st.caption(f"Daily present % of marked students · marked on {marked_days} of last 14 days. "
+                               "Gaps = no attendance marked (holiday / not yet marked), not 0%.")
+                else:
+                    empty_state("📈", "No attendance marked in the last 14 days",
+                                "Mark attendance from the Attendance page to see the trend here.")
         with ch2:
-            st.subheader("💵 Fee Collection — Last 6 Months")
-            fee6 = db.fee_collection_last_n_months(6, session_type=SESSION)
-            if fee6 and any(f["due"] > 0 for f in fee6):
-                # Horizontal stacked bars: month labels stay horizontal/readable on
-                # small screens (no rotated labels), amounts read left-to-right.
-                fdf = pd.DataFrame(fee6)
-                fdf["Month"] = pd.to_datetime(fdf["month"]).dt.strftime("%b %Y")
-                month_order = fdf["Month"].tolist()
-                long = fdf.melt(id_vars=["Month"], value_vars=["collected", "pending"],
-                                var_name="kind", value_name="amount")
-                long["Type"] = long["kind"].map({"collected": "Collected (Rs)", "pending": "Pending (Rs)"})
-                cents = []
-                for _, r in fdf.iterrows():
-                    cents.append({"Month": r["Month"], "Type": "Collected (Rs)",
-                                  "amount": r["collected"], "xc": r["collected"] / 2})
-                    cents.append({"Month": r["Month"], "Type": "Pending (Rs)",
-                                  "amount": r["pending"], "xc": r["collected"] + r["pending"] / 2})
-                cdf = pd.DataFrame(cents)
-                max_total = float((fdf["collected"] + fdf["pending"]).max() or 0)
-                def _fmt_rs(v):
-                    if v >= 1000:
-                        return f"{v / 1000:.1f}k".replace(".0k", "k")
-                    return f"{v:,.0f}"
-                cdf["label"] = [_fmt_rs(v) if v > 0 and v >= max_total * 0.08 else "" for v in cdf["amount"]]
-                fee_bars = alt.Chart(long).mark_bar().encode(
-                    # labelOverlap=False: Vega's default overlap strategy thins alternate
-                    # month labels (Aug/Oct/Dec vanished) — force every month to render.
-                    y=alt.Y("Month:N", sort=month_order, title=None,
-                            axis=alt.Axis(labelFontSize=12, labelOverlap=False)),
-                    x=alt.X("amount:Q", stack="zero", title="Rs",
-                            axis=alt.Axis(format="~s", grid=True, tickCount=5)),
-                    color=alt.Color("Type:N",
-                                    scale=alt.Scale(domain=["Collected (Rs)", "Pending (Rs)"],
-                                                    range=["#0e9a8b", "#e8a13a"]),
-                                    legend=alt.Legend(title=None, orient="bottom")),
-                    tooltip=[alt.Tooltip("Month:N", title="Month"),
-                             alt.Tooltip("Type:N", title=""),
-                             alt.Tooltip("amount:Q", title="Rs", format=",.0f")],
-                )
-                fee_labels = alt.Chart(cdf).mark_text(fontSize=10, fontWeight="bold").encode(
-                    y=alt.Y("Month:N", sort=month_order),
-                    x=alt.X("xc:Q"),
-                    text="label:N",
-                    color=alt.Color("Type:N",
-                                    scale=alt.Scale(domain=["Collected (Rs)", "Pending (Rs)"],
-                                                    range=["#ffffff", "#0f2a44"]),
-                                    legend=None),
-                )
-                st.altair_chart((fee_bars + fee_labels).resolve_scale(color="independent").properties(height=260),
-                                use_container_width=True)
-                st.caption("Collected vs pending per month.")
-            else:
-                st.info("No fee data yet.")
+            with st.container(border=True):
+                st.subheader("💵 Fee Collection — Last 6 Months")
+                fee6 = db.fee_collection_last_n_months(6, session_type=SESSION)
+                if fee6 and any(f["due"] > 0 for f in fee6):
+                    # Horizontal stacked bars: month labels stay horizontal/readable on
+                    # small screens (no rotated labels), amounts read left-to-right.
+                    fdf = pd.DataFrame(fee6)
+                    fdf["Month"] = pd.to_datetime(fdf["month"]).dt.strftime("%b %Y")
+                    month_order = fdf["Month"].tolist()
+                    long = fdf.melt(id_vars=["Month"], value_vars=["collected", "pending"],
+                                    var_name="kind", value_name="amount")
+                    long["Type"] = long["kind"].map({"collected": "Collected (Rs)", "pending": "Pending (Rs)"})
+                    cents = []
+                    for _, r in fdf.iterrows():
+                        cents.append({"Month": r["Month"], "Type": "Collected (Rs)",
+                                      "amount": r["collected"], "xc": r["collected"] / 2})
+                        cents.append({"Month": r["Month"], "Type": "Pending (Rs)",
+                                      "amount": r["pending"], "xc": r["collected"] + r["pending"] / 2})
+                    cdf = pd.DataFrame(cents)
+                    max_total = float((fdf["collected"] + fdf["pending"]).max() or 0)
+                    def _fmt_rs(v):
+                        if v >= 1000:
+                            return f"{v / 1000:.1f}k".replace(".0k", "k")
+                        return f"{v:,.0f}"
+                    cdf["label"] = [_fmt_rs(v) if v > 0 and v >= max_total * 0.08 else "" for v in cdf["amount"]]
+                    fee_bars = alt.Chart(long).mark_bar().encode(
+                        # labelOverlap=False: Vega's default overlap strategy thins alternate
+                        # month labels (Aug/Oct/Dec vanished) — force every month to render.
+                        y=alt.Y("Month:N", sort=month_order, title=None,
+                                axis=alt.Axis(labelFontSize=12, labelOverlap=False)),
+                        x=alt.X("amount:Q", stack="zero", title="Rs",
+                                axis=alt.Axis(format="~s", grid=True, tickCount=5)),
+                        color=alt.Color("Type:N",
+                                        scale=alt.Scale(domain=["Collected (Rs)", "Pending (Rs)"],
+                                                        range=["#0e9a8b", "#e8a13a"]),
+                                        legend=alt.Legend(title=None, orient="bottom")),
+                        tooltip=[alt.Tooltip("Month:N", title="Month"),
+                                 alt.Tooltip("Type:N", title=""),
+                                 alt.Tooltip("amount:Q", title="Rs", format=",.0f")],
+                    )
+                    fee_labels = alt.Chart(cdf).mark_text(fontSize=10, fontWeight="bold").encode(
+                        y=alt.Y("Month:N", sort=month_order),
+                        x=alt.X("xc:Q"),
+                        text="label:N",
+                        color=alt.Color("Type:N",
+                                        scale=alt.Scale(domain=["Collected (Rs)", "Pending (Rs)"],
+                                                        range=["#ffffff", "#0f2a44"]),
+                                        legend=None),
+                    )
+                    st.altair_chart((fee_bars + fee_labels).resolve_scale(color="independent").properties(height=260),
+                                    use_container_width=True)
+                    st.caption("Collected vs pending per month.")
+                else:
+                    empty_state("💵", "No fee data yet",
+                                "Record fees from the Fees page to see collection trends here.")
 
-        st.markdown("---")
+    st.markdown("<div style='height:6px'></div>", unsafe_allow_html=True)
     with st.container(key="dash_nb"):
         nb1, nb2 = st.columns(2)
         with nb1:
-            st.subheader("📢 Notice Board / نوٹس بورڈ")
-            dash_notices = db.get_notices(session_type=SESSION, limit=5)
-            if dash_notices:
-                for n in dash_notices:
-                    aud_icon = {"All": "🌐 All", "School": "🏫 School", "Academy": "🌙 Academy"}.get(n["audience"], n["audience"])
-                    st.markdown(f"""<div class="notice-card">
-                        <div class="nt">📌 {n['title']}</div>
-                        <div class="nm2">{aud_icon} • {n['notice_date']}</div>
-                        <div class="nb">{n['body']}</div>
-                    </div>""", unsafe_allow_html=True)
-                st.button("📢 Manage Notices", use_container_width=True,
-                          on_click=go_to, args=("📢 Notices / نوٹس",))
-            else:
-                st.info("No notices yet. Post one from the Notices page.")
+            with st.container(border=True):
+                st.subheader("📢 Notice Board / نوٹس بورڈ")
+                dash_notices = db.get_notices(session_type=SESSION, limit=5)
+                if dash_notices:
+                    for n in dash_notices:
+                        aud_icon = {"All": "🌐 All", "School": "🏫 School", "Academy": "🌙 Academy"}.get(n["audience"], n["audience"])
+                        st.markdown(f"""<div class="notice-card">
+                            <div class="nt">📌 {n['title']}</div>
+                            <div class="nm2">{aud_icon} • {n['notice_date']}</div>
+                            <div class="nb">{n['body']}</div>
+                        </div>""", unsafe_allow_html=True)
+                    st.button("📢 Manage Notices", use_container_width=True,
+                              on_click=go_to, args=("📢 Notices / نوٹس",))
+                else:
+                    empty_state("📢", "No notices yet", "Post the first announcement from the Notices page.")
         with nb2:
-            st.subheader("⚠️ Low Attendance Alerts / کم حاضری")
-            st.caption(f"Students below 75% attendance in {cur_month}")
-            low_att = db.low_attendance_students(cur_month, threshold=75.0, session_type=SESSION)
-            if low_att:
-                st.markdown(f'<span class="chip chip-a">⚠️ {len(low_att)} student(s) below 75%</span>', unsafe_allow_html=True)
-                ladf_full = pd.DataFrame(low_att)[["name", "class_name", "session_type", "pct", "present", "total_days", "phone"]]
-                ladf_full.columns = ["Name", "Class", "Session", "Attendance %", "Present", "Days", "Phone"]
-                dash_table(["Name", "Class", "Attendance %", "Present", "Days"],
-                           [[r["name"], r["class_name"], r["pct"], r["present"], r["total_days"]] for r in low_att],
-                           num_cols={3, 4}, pct_col=2)
-                excel_download(ladf_full, f"low_attendance_{cur_month}.xlsx", "⬇ Export Low-Attendance List")
-            else:
-                st.success("✅ No student below 75% attendance this month.")
+            with st.container(border=True):
+                st.subheader("⚠️ Low Attendance Alerts / کم حاضری")
+                st.caption(f"Students below 75% attendance in {cur_month} (% = present ÷ recorded days)")
+                low_att = db.low_attendance_students(cur_month, threshold=75.0, session_type=SESSION)
+                if low_att:
+                    st.markdown(f'<span class="chip chip-a">⚠️ {len(low_att)} student(s) below 75%</span>', unsafe_allow_html=True)
+                    ladf_full = pd.DataFrame(low_att)[["name", "class_name", "session_type", "pct", "present", "total_days", "phone"]]
+                    ladf_full.columns = ["Name", "Class", "Session", "Attendance %", "Present", "Days", "Phone"]
+                    dash_table(["Name", "Class", "Attendance %", "Present", "Days"],
+                               [[r["name"], r["class_name"], r["pct"], r["present"], r["total_days"]] for r in low_att],
+                               num_cols={3, 4}, pct_col=2)
+                    excel_download(ladf_full, f"low_attendance_{cur_month}.xlsx", "⬇ Export Low-Attendance List")
+                    st.button("📊 Open Attendance % Report", use_container_width=True, key="dash_lowatt_report_btn",
+                              on_click=go_to, args=("✅ Attendance / حاضری", "att_tabs", "Student % Report"))
+                else:
+                    st.success("✅ No student below 75% attendance this month.")
 
-        st.markdown("---")
+    st.markdown("<div style='height:6px'></div>", unsafe_allow_html=True)
     with st.container(key="dash_bottom"):
         colA, colB = st.columns(2)
         with colA:
-            st.subheader("Fee Collection / فیس وصولی")
-            if s["month_due"]:
-                pct = s["month_collected"] / s["month_due"] * 100
-                st.progress(min(pct / 100, 1.0))
-                st.write(f"{pct:.1f}% collected — Rs {s['month_collected']:,.0f} of Rs {s['month_due']:,.0f}")
-            st.subheader("Defaulters This Month")
-            defs = db.get_defaulters(cur_month, session_type=SESSION)
-            st.write(f"{len(defs)} student(s) pending")
-            if defs:
-                dash_table(["Name", "Class", "Amount Due"],
-                           [[d["name"], d["class_name"], f"Rs {d['due']:,.0f}"] for d in defs],
-                           num_cols={2})
-                st.caption("Full details (phone, paid) on the Fees page.")
+            with st.container(border=True):
+                st.subheader("Fee Collection / فیس وصولی")
+                if s["month_due"]:
+                    fee_trio(s["month_due"], s["month_collected"], s["month_pending"])
+                    st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
+                    pct = s["month_collected"] / s["month_due"] * 100
+                    st.progress(min(pct / 100, 1.0))
+                    st.write(f"**{pct:.1f}% collected** — Rs {s['month_collected']:,.0f} of Rs {s['month_due']:,.0f}")
+                else:
+                    empty_state("💰", "No fee target this month yet",
+                                "Record fees from the Fees page to track collection here.")
+                st.subheader("Defaulters This Month")
+                defs = db.get_defaulters(cur_month, session_type=SESSION)
+                st.write(f"{len(defs)} student(s) pending")
+                if defs:
+                    dash_table(["Name", "Class", "Amount Due"],
+                               [[d["name"], d["class_name"], f"Rs {d['due']:,.0f}"] for d in defs],
+                               num_cols={2})
+                    st.caption("Full details (phone, paid) on the Fees page.")
+                    st.button("📲 Send Fee Reminders", use_container_width=True, key="dash_send_reminders_btn",
+                              on_click=go_to, args=("💰 Fees / فیس", "fees_tabs", "📲 Reminders / یاددہانی"))
         with colB:
-            st.subheader("Recent Fee Payments")
-            if s["recent_fees"]:
-                dash_table(["Student", "Amount", "Date"],
-                           [[r["name"], f"Rs {r['amount_paid']:,.0f}", r["paid_date"]] for r in s["recent_fees"]],
-                           num_cols={1})
-                st.caption("Full details (month, method, receipt) on the Fees page.")
-            st.subheader("Today's Attendance")
-            att = db.get_attendance(att_date=today.isoformat(), session_type=SESSION)
-            if att:
-                dash_table(["Name", "Class", "Status"],
-                           [[a["name"], a["class_name"], a["status"]] for a in att])
-            else:
-                st.info("Attendance not marked yet today. Go to Attendance page.")
+            with st.container(border=True):
+                st.subheader("Recent Fee Payments")
+                if s["recent_fees"]:
+                    dash_table(["Student", "Amount", "Date"],
+                               [[r["name"], f"Rs {r['amount_paid']:,.0f}", r["paid_date"]] for r in s["recent_fees"]],
+                               num_cols={1})
+                    st.caption("Full details (month, method, receipt) on the Fees page.")
+                else:
+                    empty_state("🧾", "No payments recorded yet",
+                                "Record a fee from the Fees page and it will appear here.")
+                st.subheader("Today's Attendance")
+                st.markdown(
+                    f'<span class="chip chip-p">✅ Present: {counts_today["Present"]}</span>'
+                    f'<span class="chip chip-a">❌ Absent: {counts_today["Absent"]}</span>'
+                    f'<span class="chip chip-l">📝 Leave: {counts_today["Leave"]}</span>'
+                    f'<span class="chip chip-l">⏳ Unmarked: {unmarked_today}</span>',
+                    unsafe_allow_html=True)
+                att = db.get_attendance(att_date=today.isoformat(), session_type=SESSION)
+                if att:
+                    dash_table(["Name", "Class", "Status"],
+                               [[a["name"], a["class_name"], a["status"]] for a in att])
+                    if unmarked_today:
+                        st.caption(f"{unmarked_today} student(s) not marked yet today.")
+                else:
+                    empty_state("✅", "Attendance not marked yet today",
+                                f"0 of {s['total_students']} students marked. Open the Attendance page to mark the register.")
+                    st.button("✅ Mark Attendance", use_container_width=True, key="dash_today_mark_btn",
+                              on_click=go_to, args=("✅ Attendance / حاضری",))
 
 # STUDENTS
 elif page.startswith("👥"):
-    st.title("👥 Students / طلباء")
-    st.caption(f"Mode: {MODE_LABEL}")
+    page_head("👥 Students / طلباء", f"Mode: {MODE_LABEL}")
     by_class = db.students_by_class(session_type=SESSION)
     if by_class:
         with st.expander("📊 Students by Class / کلاس کے مطابق طلباء", expanded=False):
-            cdf = pd.DataFrame(by_class).set_index("class_name")[["count"]]
-            cdf.columns = ["Students"]
-            st.bar_chart(cdf, color="#0f2a44", height=200)
+            cdf = pd.DataFrame(by_class)
+            class_order = cdf["class_name"].tolist()
+            bars = alt.Chart(cdf).mark_bar(color="#0f2a44", cornerRadiusEnd=4).encode(
+                y=alt.Y("class_name:N", sort=class_order, title=None,
+                        axis=alt.Axis(labelFontSize=12, labelOverlap=False)),
+                x=alt.X("count:Q", title="Students", axis=alt.Axis(labelFontSize=11, titleFontSize=12, tickMinStep=1)),
+                tooltip=[alt.Tooltip("class_name:N", title="Class"), alt.Tooltip("count:Q", title="Students")],
+            )
+            labels = alt.Chart(cdf).mark_text(align="left", dx=4, fontSize=11, fontWeight="bold", color="#0f2a44").encode(
+                y=alt.Y("class_name:N", sort=class_order), x="count:Q", text="count:Q")
+            st.altair_chart((bars + labels).properties(height=max(160, 30 * len(cdf))).configure_view(strokeWidth=0),
+                            use_container_width=True)
 
     tab1, tab2, tab3 = st.tabs(["Student List", "Add / Edit Student", "📥 Import from CSV"],
                                key="students_tabs", on_change="rerun")
@@ -605,11 +788,14 @@ elif page.startswith("👥"):
                     "Phone / WhatsApp": srow.get("phone", ""), "Monthly Fee (Rs)": srow.get("monthly_fee", 0),
                     "Admission": srow.get("admission_date", ""), "Status": badge,
                 })
-            df = pd.DataFrame(rows)
-            st.dataframe(
-                df, use_container_width=True, hide_index=True,
-                column_config={"Monthly Fee (Rs)": st.column_config.NumberColumn(format="Rs %,.0f")},
-            )
+            dash_table(
+                ["ID", "Name", "Father", "Class", "Section", "Session", "Board",
+                 "Phone / WhatsApp", "Monthly Fee", "Admission", "Status"],
+                [[r["ID"], r["Name"], r["Father"], r["Class"], r["Section"], r["Session"], r["Board"],
+                  r["Phone / WhatsApp"], f"Rs {float(r['Monthly Fee (Rs)'] or 0):,.0f}", r["Admission"], r["Status"]]
+                 for r in rows],
+                num_cols={0, 8}, scroll=True)
+            st.caption("Tip: on small screens, swipe the table sideways to see all columns.")
             excel_download(pd.DataFrame(students)[["id", "name", "father_name", "class_name", "section", "session_type", "board", "phone", "monthly_fee", "admission_date", "status"]], "students.xlsx", "⬇ Export Students to Excel")
         else:
             st.info("No students found.")
@@ -672,9 +858,9 @@ elif page.startswith("👥"):
 
 # ATTENDANCE
 elif page.startswith("✅"):
-    st.title("✅ Attendance / حاضری")
-    st.caption(f"Mode: {MODE_LABEL}")
-    tab1, tab2, tab3 = st.tabs(["Mark Today", "Monthly Register", "Student % Report"])
+    page_head("✅ Attendance / حاضری", f"Mode: {MODE_LABEL}")
+    tab1, tab2, tab3 = st.tabs(["Mark Today", "Monthly Register", "Student % Report"],
+                               key="att_tabs", on_change="rerun")
     with tab1:
         ac1, ac2, ac3 = st.columns(3)
         with ac1:
@@ -733,6 +919,7 @@ elif page.startswith("✅"):
                     "A ✗": st.column_config.CheckboxColumn("A ✗ Absent", width="small"),
                     "L": st.column_config.CheckboxColumn("L Leave", width="small"),
                 })
+            st.caption("On small screens, swipe the register sideways if needed. Unmarked = no box ticked (not counted as absent).")
             new_rows = []
             for i, r in enumerate(st.session_state["reg_rows"]):
                 er = edited.iloc[i]
@@ -770,11 +957,27 @@ elif page.startswith("✅"):
         month_of_date = att_date.strftime("%Y-%m")
         cap = db.class_attendance_percent(month_of_date, session_type=SESSION)
         if cap:
-            capdf = pd.DataFrame(cap).set_index("class_name")[["pct"]]
-            capdf.columns = ["Attendance %"]
-            st.bar_chart(capdf, color="#0e9a8b", height=220)
+            capdf = pd.DataFrame(cap)
+            cap_order = capdf["class_name"].tolist()
+            cap_bars = alt.Chart(capdf).mark_bar(color="#0e9a8b", cornerRadiusEnd=4).encode(
+                y=alt.Y("class_name:N", sort=cap_order, title=None,
+                        axis=alt.Axis(labelFontSize=12, labelOverlap=False)),
+                x=alt.X("pct:Q", title="Attendance %", scale=alt.Scale(domain=[0, 100]),
+                        axis=alt.Axis(labelFontSize=11, titleFontSize=12)),
+                tooltip=[alt.Tooltip("class_name:N", title="Class"),
+                         alt.Tooltip("pct:Q", title="Attendance %", format=".1f"),
+                         alt.Tooltip("present:Q", title="Present marks"),
+                         alt.Tooltip("total:Q", title="Total marks")],
+            )
+            cap_labels = alt.Chart(capdf).mark_text(align="left", dx=4, fontSize=11, fontWeight="bold", color="#0f2a44").encode(
+                y=alt.Y("class_name:N", sort=cap_order), x="pct:Q",
+                text=alt.Text("pct:Q", format=".1f"))
+            st.altair_chart((cap_bars + cap_labels).properties(height=max(160, 30 * len(capdf))).configure_view(strokeWidth=0),
+                            use_container_width=True)
+            st.caption("Class % = present marks ÷ all recorded marks this month.")
         else:
-            st.info("No attendance data for this month yet.")
+            empty_state("📊", "No attendance data for this month yet",
+                        "Mark attendance above and class percentages will appear here.")
     with tab2:
         rc1, rc2, rc3 = st.columns(3)
         with rc1:
@@ -875,16 +1078,19 @@ elif page.startswith("✅"):
             report.append({"Name": srow["name"], "Class": srow["class_name"], "Session": srow.get("session_type", ""), "Board": srow.get("board", ""), "Present": present, "Total Days": total, "Attendance %": pct})
         if report:
             rdf = pd.DataFrame(report)
-            st.dataframe(
-                rdf, use_container_width=True, hide_index=True,
-                column_config={"Attendance %": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%.1f%%")},
-            )
+            st.caption("Attendance % = present days ÷ recorded days in the selected month.")
+            dash_table(["Name", "Class", "Session", "Board", "Present", "Total Days", "Attendance %"],
+                       [[r["Name"], r["Class"], r["Session"], r["Board"], r["Present"], r["Total Days"], r["Attendance %"]]
+                        for r in report],
+                       num_cols={4, 5}, pct_col=6, scroll=True)
             excel_download(rdf, f"attendance_percent_{month2}.xlsx", "⬇ Export % Report to Excel")
+        else:
+            empty_state("📊", "No active students match these filters",
+                        "Add students from the Students page to see attendance percentages.")
 
 # FEES
 elif page.startswith("💰"):
-    st.title("💰 Fees / فیس")
-    st.caption(f"Mode: {MODE_LABEL}")
+    page_head("💰 Fees / فیس", f"Mode: {MODE_LABEL}")
     tab1, tab2, tab3, tab4 = st.tabs(["Record Fee", "Monthly Fees", "🧾 Receipts / رسید", "📲 Reminders / یاددہانی"],
                                      key="fees_tabs", on_change="rerun")
     with tab1:
@@ -923,26 +1129,29 @@ elif page.startswith("💰"):
             total_due = total_paid = 0
         st.subheader("🎯 Collection Progress / وصولی کی پیش رفت")
         if total_due > 0:
+            fee_trio(total_due, total_paid, total_due - total_paid)
+            st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
             cpct = total_paid / total_due
             st.progress(min(cpct, 1.0))
             st.write(f"**{cpct*100:.1f}%** collected — Rs {total_paid:,.0f} of Rs {total_due:,.0f} target • Pending Rs {total_due-total_paid:,.0f}")
         else:
-            st.info("No fee target for this month yet.")
+            empty_state("🎯", "No fee target for this month yet",
+                        "Record a fee in the Record Fee tab to start tracking collection.")
         if fees:
             df = pd.DataFrame(fees)[["name", "class_name", "session_type", "board", "month", "amount_due", "amount_paid", "paid_date", "method"]]
             df["Balance"] = df["amount_due"] - df["amount_paid"]
-            st.dataframe(
-                df, use_container_width=True, hide_index=True,
-                column_config={
-                    "amount_due": st.column_config.NumberColumn("Due (Rs)", format="Rs %,.0f"),
-                    "amount_paid": st.column_config.NumberColumn("Paid (Rs)", format="Rs %,.0f"),
-                    "Balance": st.column_config.NumberColumn(format="Rs %,.0f"),
-                },
-            )
-            st.metric("Collected", f"Rs {df['amount_paid'].sum():,.0f}")
+            dash_table(
+                ["Name", "Class", "Session", "Board", "Month", "Due", "Paid", "Balance", "Paid Date", "Method"],
+                [[r["name"], r["class_name"], r["session_type"], r["board"], r["month"],
+                  f"Rs {float(r['amount_due'] or 0):,.0f}", f"Rs {float(r['amount_paid'] or 0):,.0f}",
+                  f"Rs {float(r['amount_due'] or 0) - float(r['amount_paid'] or 0):,.0f}",
+                  r["paid_date"] or "—", r["method"] or "—"] for r in fees],
+                num_cols={5, 6, 7}, scroll=True)
+            st.caption("Tip: on small screens, swipe the table sideways to see all columns.")
             excel_download(df, f"fees_{month}.xlsx", "⬇ Export Fees to Excel")
         else:
-            st.info("No fee records for this month.")
+            empty_state("💰", "No fee records for this month",
+                        "Record fees in the Record Fee tab and they will be listed here.")
     with tab3:
         st.subheader("🧾 Fee Receipt / فیس رسید")
         st.caption("Pick a recorded payment to view a printable receipt and download it as PDF.")
@@ -1028,8 +1237,7 @@ elif page.startswith("💰"):
 
 # RESULTS
 elif page.startswith("📝"):
-    st.title("📝 Results / نتائج")
-    st.caption(f"Mode: {MODE_LABEL} • Pass = {db.PASS_PERCENT:.0f}% • Ties share the same rank (dense ranking)")
+    page_head("📝 Results / نتائج", f"Mode: {MODE_LABEL} • Pass = {db.PASS_PERCENT:.0f}% • Ties share the same rank (dense ranking)")
     rtab1, rtab2, rtab3, rtab4 = st.tabs(["➕ Create Test", "✍️ Enter Marks", "🏆 Result Sheet", "👤 Student Profile"],
                                          key="results_tabs", on_change="rerun")
 
@@ -1057,8 +1265,10 @@ elif page.startswith("📝"):
         tests = db.get_tests(session_type=SESSION)
         if tests:
             st.subheader("Existing Tests")
-            tdf = pd.DataFrame(tests)[["id", "session_type", "class_name", "subject", "test_name", "total_marks", "test_date"]]
-            st.dataframe(tdf, use_container_width=True, hide_index=True)
+            dash_table(["ID", "Session", "Class", "Subject", "Test", "Total Marks", "Date"],
+                       [[t["id"], t["session_type"], t["class_name"], t["subject"], t["test_name"],
+                         f"{float(t['total_marks']):g}", t["test_date"]] for t in tests],
+                       num_cols={0, 5}, scroll=True)
             del_id = st.selectbox("Delete a test (and its marks)", [None] + [t["id"] for t in tests],
                                   format_func=lambda x: "— select —" if x is None else f"{x}: {[t['subject'] for t in tests if t['id']==x][0]} — {[t['test_name'] for t in tests if t['id']==x][0]}")
             if del_id and st.button("🗑 Delete Selected Test", type="secondary"):
@@ -1123,10 +1333,10 @@ elif page.startswith("📝"):
                     rank_label = f"{medals.get(r['rank'], '')} {r['rank']}".strip()
                     pass_label = "✅ Pass" if r["percentage"] >= db.PASS_PERCENT else "❌ Fail"
                     html_rows += f"<tr{cls}><td>{i}</td><td>{r['name']}</td><td>{r.get('board','')}</td><td>{r['obtained']:g} / {r['total']:g}</td><td>{r['percentage']:.1f}%</td><td>{rank_label}</td><td>{pass_label}</td></tr>"
-                st.markdown(f"""<table class="result-sheet">
+                st.markdown(f"""<div class="table-scroll"><table class="result-sheet">
                     <tr><th>Sr.</th><th>Student Name</th><th>Board</th><th>Marks</th><th>% Age</th><th>Rank</th><th>Result</th></tr>
                     {html_rows}
-                </table>""", unsafe_allow_html=True)
+                </table></div>""", unsafe_allow_html=True)
                 st.caption("🖨️ To print: use your browser's Print (Ctrl+P) — sidebar and buttons are hidden automatically. Top-3 ranks are highlighted.")
                 rdf = pd.DataFrame(results)[["name", "class_name", "board", "obtained", "total", "percentage", "rank"]]
                 rdf.columns = ["Student Name", "Class", "Board", "Obtained", "Total", "% Age", "Rank"]
@@ -1163,13 +1373,28 @@ elif page.startswith("📝"):
                 st.subheader("Test History")
                 hist = pd.DataFrame(stu_results)[["test_date", "subject", "test_name", "obtained", "total", "percentage", "rank", "class_size"]]
                 hist.columns = ["Date", "Subject", "Test", "Obtained", "Total", "% Age", "Rank", "Class Size"]
-                st.dataframe(hist, use_container_width=True, hide_index=True,
-                             column_config={"% Age": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%.1f%%")})
+                dash_table(["Date", "Subject", "Test", "Obtained", "Total", "% Age", "Rank", "Class Size"],
+                           [[r["test_date"], r["subject"], r["test_name"], f"{float(r['obtained']):g}",
+                             f"{float(r['total']):g}", r["percentage"], r["rank"], r["class_size"]]
+                            for r in stu_results],
+                           num_cols={3, 4, 6, 7}, pct_col=5, scroll=True)
                 if len(stu_results) >= 2:
                     st.subheader("📈 Performance Trend")
-                    trend = pd.DataFrame(stu_results).set_index("test_date")[["percentage"]]
-                    trend.columns = ["% Age"]
-                    st.line_chart(trend, color="#0e9a8b", height=220)
+                    trend = pd.DataFrame(stu_results)
+                    trend["test_date"] = pd.to_datetime(trend["test_date"])
+                    trend_chart = alt.Chart(trend).mark_line(
+                        color="#0e9a8b", point=alt.OverlayMarkDef(color="#0e9a8b", size=36)).encode(
+                        x=alt.X("test_date:T", title=None,
+                                axis=alt.Axis(format="%b %d", labelAngle=0, labelFontSize=11)),
+                        y=alt.Y("percentage:Q", title="% Age", scale=alt.Scale(domain=[0, 100]),
+                                axis=alt.Axis(labelFontSize=11, titleFontSize=12)),
+                        tooltip=[alt.Tooltip("test_date:T", title="Date", format="%b %d, %Y"),
+                                 alt.Tooltip("subject:N", title="Subject"),
+                                 alt.Tooltip("test_name:N", title="Test"),
+                                 alt.Tooltip("percentage:Q", title="% Age", format=".1f")],
+                    )
+                    st.altair_chart(trend_chart.properties(height=220).configure_view(strokeWidth=0),
+                                    use_container_width=True)
                 excel_download(hist, f"profile_{sel_stu['name'].replace(' ', '_')}.xlsx", "⬇ Export Student Profile to Excel")
             else:
                 st.info("No test results for this student yet.")
@@ -1217,8 +1442,7 @@ elif page.startswith("📝"):
 
 # TIMETABLE
 elif page.startswith("🗓️"):
-    st.title("🗓️ Timetable / ٹائم ٹیبل")
-    st.caption(f"Mode: {MODE_LABEL}")
+    page_head("🗓️ Timetable / ٹائم ٹیبل", f"Mode: {MODE_LABEL}")
     ttab1, ttab2 = st.tabs(["📅 Weekly Grid", "➕ Add / Manage Periods"])
     with ttab1:
         gc1, gc2 = st.columns(2)
@@ -1239,8 +1463,11 @@ elif page.startswith("🗓️"):
                     gdf[d] = ""
             gdf = gdf[db.DAYS].fillna("")
             gdf.index.name = "Time"
-            st.dataframe(gdf, use_container_width=True)
-            st.caption("Weekly timetable grid. Add or remove periods in the next tab.")
+            dash_table(["Time"] + list(db.DAYS),
+                       [[slot] + [str(gdf.loc[slot, d]).replace("\n", " ") for d in db.DAYS]
+                        for slot in gdf.index],
+                       scroll=True)
+            st.caption("Weekly timetable grid. On small screens, swipe sideways to see all days. Add or remove periods in the next tab.")
             excel_download(gdf.reset_index(), f"timetable_{grid_class}.xlsx", "⬇ Export Timetable to Excel")
         else:
             st.info("No timetable entries for this class yet. Add periods in the next tab.")
@@ -1270,8 +1497,11 @@ elif page.startswith("🗓️"):
         st.subheader("All Periods")
         all_entries = db.get_timetable(session_type=SESSION)
         if all_entries:
-            edf = pd.DataFrame(all_entries)[["id", "session_type", "class_name", "section", "day", "start_time", "end_time", "subject", "teacher"]]
-            st.dataframe(edf, use_container_width=True, hide_index=True)
+            dash_table(["ID", "Session", "Class", "Section", "Day", "Start", "End", "Subject", "Teacher"],
+                       [[e["id"], e["session_type"], e["class_name"], e["section"], e["day"],
+                         e["start_time"], e["end_time"], e["subject"], e["teacher"] or "—"]
+                        for e in all_entries],
+                       num_cols={0}, scroll=True)
             del_tt = st.selectbox("Delete a period", [None] + [e["id"] for e in all_entries],
                                   format_func=lambda x: "— select —" if x is None else f"{x}: {[e['day'] for e in all_entries if e['id']==x][0]} {[e['start_time'] for e in all_entries if e['id']==x][0]} — {[e['subject'] for e in all_entries if e['id']==x][0]} ({[e['class_name'] for e in all_entries if e['id']==x][0]})",
                                   key="tt_delete")
@@ -1284,8 +1514,7 @@ elif page.startswith("🗓️"):
 
 # NOTICES
 elif page.startswith("📢"):
-    st.title("📢 Notices / نوٹس")
-    st.caption(f"Mode: {MODE_LABEL} • Notices appear on the Dashboard notice board.")
+    page_head("📢 Notices / نوٹس", f"Mode: {MODE_LABEL} • Notices appear on the Dashboard notice board.")
     ntab1, ntab2 = st.tabs(["📌 Notice Board", "➕ Post Notice"])
     with ntab1:
         notices = db.get_notices(session_type=SESSION)
@@ -1324,8 +1553,7 @@ elif page.startswith("📢"):
 
 # REPORTS
 elif page.startswith("📄"):
-    st.title("📄 Reports / رپورٹس")
-    st.caption(f"Mode: {MODE_LABEL}")
+    page_head("📄 Reports / رپورٹس", f"Mode: {MODE_LABEL}")
     st.subheader("Export All Students")
     students = db.get_students(status_filter="All", session_type=SESSION)
     if students:
@@ -1363,12 +1591,12 @@ elif page.startswith("📄"):
         cldf = pd.DataFrame(class_rows)
         show = cldf[["name", "father_name", "board", "phone", "monthly_fee", "fee_status", "fee_balance", "attendance_pct"]].copy()
         show.columns = ["Student Name", "Father Name", "Board", "Phone / WhatsApp", "Monthly Fee (Rs)", "Fee Status", "Balance (Rs)", "Attendance %"]
-        st.dataframe(show, use_container_width=True, hide_index=True,
-                     column_config={
-                         "Monthly Fee (Rs)": st.column_config.NumberColumn(format="Rs %,.0f"),
-                         "Balance (Rs)": st.column_config.NumberColumn(format="Rs %,.0f"),
-                         "Attendance %": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%.1f%%"),
-                     })
+        dash_table(["Student Name", "Father Name", "Board", "Phone / WhatsApp", "Monthly Fee", "Fee Status", "Balance", "Attendance %"],
+                   [[r["name"], r["father_name"], r["board"], r["phone"],
+                     f"Rs {float(r['monthly_fee'] or 0):,.0f}", r["fee_status"],
+                     f"Rs {float(r['fee_balance'] or 0):,.0f}", r["attendance_pct"]]
+                    for r in class_rows],
+                   num_cols={4, 6}, pct_col=7, scroll=True)
         st.write(f"**{len(class_rows)} student(s)** • Total pending balance: **Rs {sum(float(r['fee_balance']) for r in class_rows):,.0f}**")
         excel_download(show, f"class_list_{rep_class}_{rep_month}.xlsx", "⬇ Export Class List to Excel")
         if PDF_OK:
@@ -1383,7 +1611,7 @@ elif page.startswith("📄"):
 
 # BACKUP
 elif page.startswith("💾"):
-    st.title("💾 Backup & Data Safety / بیک اپ")
+    page_head("💾 Backup & Data Safety / بیک اپ")
     st.markdown("Your data is protected three ways: **daily auto-backups** (last 7 kept), **one-tap full backup download**, and **safe restore** (checks the file first and keeps a safety copy of current data).")
 
     st.subheader("🩺 Database Health")
@@ -1444,29 +1672,62 @@ elif page.startswith("💾"):
 
 # SETTINGS
 elif page.startswith("⚙️"):
-    st.title("⚙️ Settings / سیٹنگز")
-    st.markdown('<div class="soft-card">', unsafe_allow_html=True)
-    st.subheader("🏫 Academy Name")
-    new_name = st.text_input("Academy Name", academy)
-    if st.button("Save Academy Name"):
-        db.set_setting("academy_name", new_name)
-        st.success("Saved! Refresh to see change.")
-        st.rerun()
-    st.markdown("</div>", unsafe_allow_html=True)
-    st.markdown('<div class="soft-card">', unsafe_allow_html=True)
-    st.subheader("🔐 Change Password / پاس ورڈ تبدیل کریں")
-    old = st.text_input("Current Password", type="password")
-    new1 = st.text_input("New Password", type="password")
-    new2 = st.text_input("Confirm New Password", type="password")
-    if st.button("Change Password"):
-        if not db.check_password(old):
-            st.error("Current password wrong")
-        elif new1 != new2 or len(new1) < 6:
-            st.error("Passwords must match and be 6+ characters")
-        else:
-            db.set_setting("admin_password", db.hash_pw(new1))
-            st.success("Password changed!")
-    st.markdown("</div>", unsafe_allow_html=True)
+    page_head("⚙️ Settings / سیٹنگز")
+    with st.container(border=True):
+        st.subheader("🎨 Branding / برانڈنگ")
+        st.caption("Your academy's own identity — shown on the login screen, sidebar, dashboard and printed receipts/report cards. "
+                   "The software itself is Campus Manager Pro by AVELLO.")
+        new_name = st.text_input("Academy / School Name", academy, key="brand_name")
+        bc1, bc2 = st.columns(2)
+        with bc1:
+            new_tagline = st.text_input("Tagline (optional)", ACADEMY_TAGLINE, key="brand_tagline",
+                                        placeholder="e.g. Quality education since 2015")
+        with bc2:
+            new_city = st.text_input("City (optional)", ACADEMY_CITY, key="brand_city",
+                                     placeholder="e.g. Multan")
+        if st.button("💾 Save Branding", use_container_width=True):
+            if not new_name.strip():
+                st.error("Academy name cannot be empty.")
+            else:
+                db.set_setting("academy_name", new_name.strip())
+                db.set_setting("academy_tagline", new_tagline.strip())
+                db.set_setting("academy_city", new_city.strip())
+                st.success("Branding saved!")
+                st.rerun()
+        st.markdown("---")
+        st.markdown("**Academy Logo / لوگو**")
+        _has_custom_logo = bool(db.get_setting("academy_logo_b64", ""))
+        lc1, lc2 = st.columns([1, 2])
+        with lc1:
+            if LOGO:
+                st.image(LOGO, width=110)
+            st.caption("Custom logo in use." if _has_custom_logo else "Default logo in use.")
+        with lc2:
+            logo_up = st.file_uploader("Upload logo (PNG or JPG, max 2 MB)", type=["png", "jpg", "jpeg"],
+                                       key="brand_logo_up")
+            if logo_up is not None and st.button("⬆ Set as Logo", use_container_width=True):
+                logo_b64 = safe(lambda: process_logo_upload(logo_up.getvalue()))
+                if logo_b64:
+                    db.set_setting("academy_logo_b64", logo_b64)
+                    st.success("Logo updated! It now appears on the login screen, sidebar and PDFs.")
+                    st.rerun()
+            if _has_custom_logo and st.button("↩ Restore Default Logo", use_container_width=True):
+                db.set_setting("academy_logo_b64", "")
+                st.success("Default logo restored.")
+                st.rerun()
+    with st.container(border=True):
+        st.subheader("🔐 Change Password / پاس ورڈ تبدیل کریں")
+        old = st.text_input("Current Password", type="password")
+        new1 = st.text_input("New Password", type="password")
+        new2 = st.text_input("Confirm New Password", type="password")
+        if st.button("Change Password"):
+            if not db.check_password(old):
+                st.error("Current password wrong")
+            elif new1 != new2 or len(new1) < 6:
+                st.error("Passwords must match and be 6+ characters")
+            else:
+                db.set_setting("admin_password", db.hash_pw(new1))
+                st.success("Password changed!")
     st.info("Default password was admin123. Change it before selling/giving to a client. Tip: download a full backup from the Backup page every week and keep it on USB/Google Drive.")
 
 footer()
