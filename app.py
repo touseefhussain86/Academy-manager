@@ -6,7 +6,7 @@ import io, os, urllib.parse
 import db
 
 # Build: 2026-12-06 — dashboard quick-button navigation verified (go_to sets nav_radio widget state).
-APP_BUILD = "2026-12-06-responsive"
+APP_BUILD = "2026-12-06-responsive2"
 try:
     import pdfgen
     PDF_OK = True
@@ -501,11 +501,16 @@ if page.startswith("📊"):
             low_att = db.low_attendance_students(cur_month, threshold=75.0, session_type=SESSION)
             if low_att:
                 st.markdown(f'<span class="chip chip-a">⚠️ {len(low_att)} student(s) below 75%</span>', unsafe_allow_html=True)
-                ladf = pd.DataFrame(low_att)[["name", "class_name", "session_type", "pct", "present", "total_days", "phone"]]
-                ladf.columns = ["Name", "Class", "Session", "Attendance %", "Present", "Days", "Phone"]
+                ladf_full = pd.DataFrame(low_att)[["name", "class_name", "session_type", "pct", "present", "total_days", "phone"]]
+                ladf_full.columns = ["Name", "Class", "Session", "Attendance %", "Present", "Days", "Phone"]
+                ladf = ladf_full[["Name", "Class", "Attendance %", "Present", "Days"]]
                 st.dataframe(ladf, use_container_width=True, hide_index=True,
-                             column_config={"Attendance %": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%.1f%%")})
-                excel_download(ladf, f"low_attendance_{cur_month}.xlsx", "⬇ Export Low-Attendance List")
+                             column_config={"Attendance %": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%.1f%%", width="medium"),
+                                            "Name": st.column_config.TextColumn(width="medium"),
+                                            "Class": st.column_config.TextColumn(width="small"),
+                                            "Present": st.column_config.NumberColumn(width="small"),
+                                            "Days": st.column_config.NumberColumn(width="small")})
+                excel_download(ladf_full, f"low_attendance_{cur_month}.xlsx", "⬇ Export Low-Attendance List")
             else:
                 st.success("✅ No student below 75% attendance this month.")
 
@@ -522,15 +527,32 @@ if page.startswith("📊"):
             defs = db.get_defaulters(cur_month, session_type=SESSION)
             st.write(f"{len(defs)} student(s) pending")
             if defs:
-                st.dataframe(pd.DataFrame(defs)[["name", "class_name", "session_type", "phone", "due", "paid"]], use_container_width=True, hide_index=True)
+                ddf = pd.DataFrame(defs)[["name", "class_name", "due"]]
+                ddf.columns = ["Name", "Class", "Amount Due"]
+                st.dataframe(ddf, use_container_width=True, hide_index=True,
+                             column_config={"Name": st.column_config.TextColumn(width="medium"),
+                                            "Class": st.column_config.TextColumn(width="small"),
+                                            "Amount Due": st.column_config.NumberColumn(format="Rs %,.0f", width="medium")})
+                st.caption("Full details (phone, paid) on the Fees page.")
         with colB:
             st.subheader("Recent Fee Payments")
             if s["recent_fees"]:
-                st.dataframe(pd.DataFrame(s["recent_fees"])[["name", "month", "amount_paid", "paid_date", "method"]], use_container_width=True, hide_index=True)
+                rdf = pd.DataFrame(s["recent_fees"])[["name", "amount_paid", "paid_date"]]
+                rdf.columns = ["Student", "Amount", "Date"]
+                st.dataframe(rdf, use_container_width=True, hide_index=True,
+                             column_config={"Student": st.column_config.TextColumn(width="medium"),
+                                            "Amount": st.column_config.NumberColumn(format="Rs %,.0f", width="medium"),
+                                            "Date": st.column_config.TextColumn(width="small")})
+                st.caption("Full details (month, method, receipt) on the Fees page.")
             st.subheader("Today's Attendance")
             att = db.get_attendance(att_date=today.isoformat(), session_type=SESSION)
             if att:
-                st.dataframe(pd.DataFrame(att)[["name", "class_name", "session_type", "status"]], use_container_width=True, hide_index=True)
+                adf = pd.DataFrame(att)[["name", "class_name", "status"]]
+                adf.columns = ["Name", "Class", "Status"]
+                st.dataframe(adf, use_container_width=True, hide_index=True,
+                             column_config={"Name": st.column_config.TextColumn(width="medium"),
+                                            "Class": st.column_config.TextColumn(width="small"),
+                                            "Status": st.column_config.TextColumn(width="small")})
             else:
                 st.info("Attendance not marked yet today. Go to Attendance page.")
 
