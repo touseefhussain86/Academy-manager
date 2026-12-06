@@ -2,12 +2,12 @@ import streamlit as st
 import pandas as pd
 import altair as alt
 from datetime import date, datetime
-import io, os, urllib.parse
+import io, os, urllib.parse, html as _html
 import db
 
 # Build: 2026-12-06 — professional UI/UX upgrade (design system, responsive tables/charts,
 # attendance presentation). Presentation only: no DB or calculation changes.
-APP_BUILD = "2026-12-06-uiupgrade3"
+APP_BUILD = "2026-12-06-brandfix"
 try:
     import pdfgen
     PDF_OK = True
@@ -21,6 +21,21 @@ try:
 except Exception:
     LOGO = None
     LOGO_B64 = None
+
+# AVELLO maker's mark (product brand). Embedded like the academy logo; if the
+# module is ever missing, credits gracefully fall back to text only.
+try:
+    from avello_data import AVELLO_ICON_B64
+except Exception:
+    AVELLO_ICON_B64 = None
+
+def _avello_icon_img(size=20):
+    """Inline AVELLO icon as a small rounded badge; '' when asset unavailable."""
+    if not AVELLO_ICON_B64:
+        return ""
+    return (f'<img class="avello-ic" src="data:image/png;base64,{AVELLO_ICON_B64}" '
+            f'alt="AVELLO" style="width:{size}px;height:{size}px"/>')
+
 st.set_page_config(page_title="Campus Manager Pro", page_icon=LOGO if LOGO else "🎓", layout="wide")
 
 # ---------- Theme (light theme is forced in .streamlit/config.toml — keep text dark-on-light) ----------
@@ -45,6 +60,15 @@ a[data-testid="stLinkButton"]{border-radius:10px !important;font-weight:600}
 .login-banner p{color:#d7f3ef !important;margin:6px 0 0 0}
 .login-banner .ur{color:#bfe9e2 !important;font-size:1.05rem}
 .login-banner .tag{color:#fff !important;font-weight:600;font-size:1rem;margin-top:4px}
+/* AVELLO maker's mark: icon badge + credit lines (login banner, sidebar, page head, footer) */
+.avello-ic{border-radius:5px;vertical-align:middle;object-fit:cover;flex:0 0 auto}
+.login-banner .avello-line{color:#fff !important;font-weight:700;font-size:1rem;margin-top:16px;display:flex;align-items:center;justify-content:center;gap:8px}
+.login-banner .avello-line b{letter-spacing:.06em}
+section[data-testid="stSidebar"] .sb-brand .sb-avello{display:flex;align-items:center;gap:6px;font-size:.74rem;font-weight:700;color:#9fdcd2 !important;margin-top:5px}
+.ph-right{text-align:right}
+.ph-brand{display:flex;align-items:center;justify-content:flex-end;gap:5px;color:#8aa0b5;font-size:.78rem;font-weight:700;margin-top:3px}
+@media (max-width:640px){.ph-right{text-align:left}.ph-brand{justify-content:flex-start}}
+.app-footer .avello-ic{margin:0 1px}
 .feature-card{background:#fff;border-radius:14px;padding:16px 12px;text-align:center;box-shadow:0 3px 10px rgba(15,42,68,.08);border-top:4px solid #0e9a8b;height:100%}
 .feature-card .ic{font-size:1.7rem;line-height:1}
 .feature-card .t{font-weight:700;color:#0f2a44;margin-top:6px}
@@ -332,14 +356,18 @@ if not st.session_state.logged_in:
         _c1, _c2, _c3 = st.columns([1, 1, 1])
         with _c2:
             st.image(LOGO, width=150)
-    _tag_parts = [p for p in [ACADEMY_TAGLINE, ACADEMY_CITY] if p]
-    _tag_html = f'<p class="tag">{" • ".join(_tag_parts)}</p>' if _tag_parts else ""
-    st.markdown(f"""<div class="login-banner">
-        <h1>{academy}</h1>
-        {_tag_html}
-        <p>Campus Manager Pro — School &amp; Academy Management System</p>
-        <p class="ur">حاضری، فیس اور نتائج کا رجسٹر</p>
-    </div>""", unsafe_allow_html=True)
+    # Build the banner as ONE unbroken HTML string: a blank line inside a
+    # Markdown HTML block ends the block and the indented <p> lines after it
+    # render as a literal code block (raw tags visible). The tagline line is
+    # omitted entirely when unset, so no empty line can ever appear.
+    _tag_parts = [_html.escape(p) for p in [ACADEMY_TAGLINE, ACADEMY_CITY] if p]
+    _banner_parts = [f"<h1>{_html.escape(academy)}</h1>"]
+    if _tag_parts:
+        _banner_parts.append(f'<p class="tag">{" • ".join(_tag_parts)}</p>')
+    _banner_parts.append("<p>Campus Manager Pro — School &amp; Academy Management System</p>")
+    _banner_parts.append('<p class="ur">حاضری، فیس اور نتائج کا رجسٹر</p>')
+    _banner_parts.append(f'<p class="avello-line">{_avello_icon_img(24)}<span>Campus Manager Pro by <b>AVELLO</b></span></p>')
+    st.markdown('<div class="login-banner">' + "".join(_banner_parts) + "</div>", unsafe_allow_html=True)
 
     st.markdown("""<div class="feature-row">
         <div class="feature-card"><div class="ic">✅</div><div class="t">Attendance / حاضری</div><div class="d">Daily marking, monthly register &amp; % reports</div></div>
@@ -359,16 +387,19 @@ if not st.session_state.logged_in:
             else:
                 st.error("Wrong password. Default: admin123 (change in Settings)")
         st.caption("Demo login: admin123 — please change after first login.")
-    st.markdown(f'<div class="app-footer">🎓 {academy} • Campus Manager Pro by AVELLO — School &amp; Academy Management System</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="app-footer">🎓 {_html.escape(academy)} • {_avello_icon_img(16)} Campus Manager Pro by AVELLO — School &amp; Academy Management System</div>', unsafe_allow_html=True)
     st.stop()
 
 # Sidebar
 with st.sidebar:
     _logo_html = (f'<img src="data:image/png;base64,{LOGO_B64}" alt="logo"/>' if LOGO_B64
                   else '<div class="sb-ic">🎓</div>')
-    st.markdown(f"""<div class="sb-brand">{_logo_html}
-        <div><div class="sb-name">{academy}</div>
-        <div class="sb-sub">Campus Manager Pro</div></div></div>""", unsafe_allow_html=True)
+    st.markdown(
+        f'<div class="sb-brand">{_logo_html}<div>'
+        f'<div class="sb-name">{_html.escape(academy)}</div>'
+        f'<div class="sb-sub">Campus Manager Pro</div>'
+        f'<div class="sb-avello">{_avello_icon_img(18)}<span>by AVELLO</span></div>'
+        f'</div></div>', unsafe_allow_html=True)
     if st.session_state.get("mode_radio") not in MODES:
         st.session_state["mode_radio"] = MODES[0]
     with st.container(key="sb_mode"):
@@ -397,10 +428,11 @@ with st.sidebar:
     if st.button("🚪 Logout", use_container_width=True):
         st.session_state.logged_in = False
         st.rerun()
-    st.markdown(f"""<div class="sb-footer">
-        <div>🎓 Campus Manager Pro by AVELLO</div>
-        <div>{st.session_state.mode} • {date.today().strftime('%d %b %Y')}</div>
-        <div>Build {APP_BUILD}</div></div>""", unsafe_allow_html=True)
+    st.markdown(
+        f'<div class="sb-footer">'
+        f'<div>{_avello_icon_img(14)} Campus Manager Pro by AVELLO</div>'
+        f'<div>{st.session_state.mode} • {date.today().strftime("%d %b %Y")}</div>'
+        f'<div>Build {APP_BUILD}</div></div>', unsafe_allow_html=True)
 
 SESSION = MODE_TO_SESSION[st.session_state.mode]  # 'Academy' | 'School' | None (Both)
 MODE_LABEL = {"Academy": "🌙 Academy (Evening)", "School": "🏫 School (Morning)", None: "📊 Both (School + Academy)"}[SESSION]
@@ -439,9 +471,12 @@ def kpi_card(col, css_class, icon, label, value, sub="", target=None, tab_key=No
             st.markdown(card_html, unsafe_allow_html=True)
 
 def page_head(title, meta=""):
-    """Consistent page header: title left, meta (mode/date) right; wraps on mobile."""
+    """Consistent page header: title left, meta (mode/date) + AVELLO credit
+    right; wraps on mobile. The credit keeps the maker's mark visible on
+    every page without scrolling."""
     meta_html = f'<div class="ph-meta">{meta}</div>' if meta else ""
-    st.markdown(f'<div class="page-head"><h1>{title}</h1>{meta_html}</div>', unsafe_allow_html=True)
+    brand_html = f'<div class="ph-brand">{_avello_icon_img(16)}<span>Campus Manager Pro by AVELLO</span></div>'
+    st.markdown(f'<div class="page-head"><h1>{title}</h1><div class="ph-right">{meta_html}{brand_html}</div></div>', unsafe_allow_html=True)
 
 def empty_state(icon, title, msg=""):
     """Consistent empty-state placeholder (dashed card) for no-data sections."""
@@ -487,7 +522,7 @@ def dash_table(headers, rows, num_cols=(), pct_col=None, scroll=False):
                 unsafe_allow_html=True)
 
 def footer():
-    st.markdown(f'<div class="app-footer">🎓 {academy} • Campus Manager Pro by AVELLO — School &amp; Academy Management System • حاضری، فیس اور نتائج</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="app-footer">🎓 {_html.escape(academy)} • {_avello_icon_img(16)} Campus Manager Pro by AVELLO — School &amp; Academy Management System • حاضری، فیس اور نتائج</div>', unsafe_allow_html=True)
 
 def class_selectbox(label, current="", key=None):
     """Standard class dropdown (Playgroup–Class 12) + any custom classes already in DB + custom text option."""
@@ -1336,10 +1371,13 @@ elif page.startswith("📝"):
                     rank_label = f"{medals.get(r['rank'], '')} {r['rank']}".strip()
                     pass_label = "✅ Pass" if r["percentage"] >= db.PASS_PERCENT else "❌ Fail"
                     html_rows += f"<tr{cls}><td>{i}</td><td>{r['name']}</td><td>{r.get('board','')}</td><td>{r['obtained']:g} / {r['total']:g}</td><td>{r['percentage']:.1f}%</td><td>{rank_label}</td><td>{pass_label}</td></tr>"
-                st.markdown(f"""<div class="table-scroll"><table class="result-sheet">
-                    <tr><th>Sr.</th><th>Student Name</th><th>Board</th><th>Marks</th><th>% Age</th><th>Rank</th><th>Result</th></tr>
-                    {html_rows}
-                </table></div>""", unsafe_allow_html=True)
+                # Never leave an empty line inside the HTML block (Markdown would
+                # end the block and show the rest as literal code text).
+                if not html_rows:
+                    html_rows = "<tr><td colspan='7'>No results yet.</td></tr>"
+                st.markdown('<div class="table-scroll"><table class="result-sheet">'
+                            '<tr><th>Sr.</th><th>Student Name</th><th>Board</th><th>Marks</th><th>% Age</th><th>Rank</th><th>Result</th></tr>'
+                            + html_rows + '</table></div>', unsafe_allow_html=True)
                 st.caption("🖨️ To print: use your browser's Print (Ctrl+P) — sidebar and buttons are hidden automatically. Top-3 ranks are highlighted.")
                 rdf = pd.DataFrame(results)[["name", "class_name", "board", "obtained", "total", "percentage", "rank"]]
                 rdf.columns = ["Student Name", "Class", "Board", "Obtained", "Total", "% Age", "Rank"]

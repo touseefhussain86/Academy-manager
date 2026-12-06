@@ -83,8 +83,21 @@ def _footer(canvas, doc, academy_name):
     canvas.saveState()
     canvas.setFont("Helvetica", 7.5)
     canvas.setFillColor(colors.Color(*GREY))
-    canvas.drawCentredString(doc.pagesize[0] / 2, 24,
-                             f"{academy_name} • Campus Manager Pro • Generated on {date.today().isoformat()}")
+    text = (f"{academy_name} • Campus Manager Pro • Powered by AVELLO • "
+            f"Generated on {date.today().isoformat()}")
+    cx = doc.pagesize[0] / 2
+    canvas.drawCentredString(cx, 24, text)
+    # Small AVELLO maker's-mark icon just left of the footer text (optional:
+    # skipped silently if the asset module is unavailable).
+    try:
+        from avello_data import avello_icon_bytes
+        from reportlab.lib.utils import ImageReader
+        tw = canvas.stringWidth(text, "Helvetica", 7.5)
+        canvas.drawImage(ImageReader(io.BytesIO(avello_icon_bytes())),
+                         cx - tw / 2 - 14, 21.5, width=10, height=10,
+                         preserveAspectRatio=True, mask="auto")
+    except Exception:
+        pass
     canvas.restoreState()
 
 # ---------------- Fee receipt ----------------
